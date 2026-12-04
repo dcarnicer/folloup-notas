@@ -302,6 +302,7 @@ void RequestTranscribe()
         followup_task_config::kPriorityLocalAi, nullptr, followup_task_config::kAppCore,
         MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (created != pdPASS) {
+        ESP_LOGW(kTag, "Failed to start transcribe worker for %s", recording_id_arg->c_str());
         delete recording_id_arg;
         s_transcribe_worker_active.store(false, std::memory_order_release);
     }
