@@ -7,6 +7,7 @@
 #include "esp_log.h"
 #include "followup_task_config.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "playback_service.h"
 
@@ -28,7 +29,7 @@ void PlaybackWorker(void* arg)
         }
     }
     s_worker_active.store(false, std::memory_order_release);
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 }  // namespace
@@ -46,9 +47,11 @@ bool PlayFileAsync(const std::string& path)
     }
 
     auto* path_arg = new std::string(path);
-    const BaseType_t created = xTaskCreatePinnedToCore(
+    // 16 KB stack in PSRAM: internal RAM has no block this large once Wi-Fi is up.
+    const BaseType_t created = xTaskCreatePinnedToCoreWithCaps(
         PlaybackWorker, "clip_play", kWorkerStackWords, path_arg,
-        followup_task_config::kPriorityRecordCapture, nullptr, followup_task_config::kAppCore);
+        followup_task_config::kPriorityRecordCapture, nullptr, followup_task_config::kAppCore,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (created != pdPASS) {
         delete path_arg;
         s_worker_active.store(false, std::memory_order_release);
