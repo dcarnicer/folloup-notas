@@ -47,7 +47,8 @@ bool PlayFileAsync(const std::string& path)
     }
 
     auto* path_arg = new std::string(path);
-    // 16 KB stack in PSRAM: internal RAM has no block this large once Wi-Fi is up.
+    // 4 KB stack (ESP-IDF stack sizes are in bytes) in PSRAM: internal RAM has no free block
+    // for it once Wi-Fi is up.
     const BaseType_t created = xTaskCreatePinnedToCoreWithCaps(
         PlaybackWorker, "clip_play", kWorkerStackWords, path_arg,
         followup_task_config::kPriorityRecordCapture, nullptr, followup_task_config::kAppCore,
