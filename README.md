@@ -100,11 +100,22 @@ Followup is driven by a rocker, the BOOT button and the PWR button. On this boar
 | Rocker up / down | Move the selection; hold to repeat |
 | Rocker down, held | Back out of a list or card you have entered |
 | Rocker middle | Select / confirm |
-| Rocker middle, held 3 s and released | Under [Launcher](https://github.com/bmorcelli/Launcher): go back to Launcher. Standalone: open the shutdown confirmation |
+| Rocker middle, held 3 s and released | Under [Launcher](https://github.com/bmorcelli/Launcher): go back to Launcher (see below). Standalone: open the shutdown confirmation |
 | BOOT or PWR, tap | Lock the screen, or unlock it (inside a picker or the keyboard it confirms instead) |
 | BOOT or PWR, press and hold | Record — recording starts on the hold and stops when you let go |
 | PWR, hold 1 s while off | Power on (PMIC) |
 | PWR, hold 6 s | Hardware power-off from the PMIC (on battery; USB may keep it powered) |
+
+Going back to Launcher follows Launcher's own boot settings, which its bootloader reads from the
+shared NVS namespace `launcher` (the same logic as CrossPoint's "exit to Launcher"):
+
+- **"GPIO on boot starts Launcher" set** (for example Up): the bootloader only looks at that key, so
+  the screen asks you to hold it; after 0.3 s the board restarts with the key still held and
+  Launcher opens. Any other button, or 10 s without the key, cancels.
+- **No boot key, "DeepSleep starts Launcher" on**: the board restarts through a 1 ms deep sleep,
+  which the bootloader treats as "open Launcher".
+- **No boot key, "DeepSleep starts Launcher" off**: only a power-on opens Launcher; the screen says
+  so.
 
 ## Product Value Summary
 

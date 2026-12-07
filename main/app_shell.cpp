@@ -52,11 +52,13 @@
 #include "ui_refresh_runtime.h"
 #include "wifi_service.h"
 #include "dashboard_page_runtime.h"
+#include "driver/gpio.h"
 #include "recording_archive_service.h"
 #include "timeline_format.h"
 #include "time_page_runtime.h"
 #include "vibe_check_page_runtime.h"
 #include "wifi_page_runtime.h"
+#include "waveshare_board_config.h"
 
 namespace app_shell {
 namespace {
@@ -1240,6 +1242,156 @@ void HandlePowerKeyPress(power_key_runtime::Press press, void*);
 // confirmation the power key would have shown. FN long press has no other action on any page.
 constexpr uint32_t kFnShutdownHoldMs = 3000;
 
+// notas-voz: leaving for bmorcelli/Launcher. Its bootloader reads three keys from the shared NVS
+// namespace "launcher" (same names and types as Launcher's settings.cpp; CrossPoint's LauncherEnv
+// reads them the same way):
+//   - LauncherOnKey set: only that key held at reset opens Launcher, whatever the reset reason.
+//   - no key, DDLB off ("DeepSleep starts Launcher" on): a deep-sleep wake opens Launcher.
+//   - no key, DDLB on: only a power-on opens Launcher (no software path on this board).
+struct LauncherBootConfig {
+    bool ddlb = false;
+    int32_t key_gpio = -1;
+    bool key_level = false;
+};
+
+LauncherBootConfig ReadLauncherBootConfig()
+{
+    LauncherBootConfig cfg;
+    nvs_handle_t handle;
+    if (nvs_open("launcher", NVS_READONLY, &handle) != ESP_OK) {
+        return cfg;
+    }
+    uint8_t u8 = 0;
+    if (nvs_get_u8(handle, "DDLB", &u8) == ESP_OK) {
+        cfg.ddlb = u8 != 0;
+    }
+    int32_t i32 = -1;
+    if (nvs_get_i32(handle, "LauncherOnKey", &i32) == ESP_OK) {
+        cfg.key_gpio = i32;
+    }
+    if (nvs_get_u8(handle, "LauncherKeyLvl", &u8) == ESP_OK) {
+        cfg.key_level = u8 != 0;
+    }
+    nvs_close(handle);
+    return cfg;
+}
+
+const char* LauncherKeyName(int32_t gpio)
+{
+    switch (gpio) {
+    case WAVESHARE_BUTTON_UP_PIN:
+        return "UP";
+    case WAVESHARE_BUTTON_FUNCTION_PIN:
+        return "the wheel";
+    case WAVESHARE_BUTTON_DOWN_PIN:
+        return "DOWN";
+    default:
+        return nullptr;
+    }
+}
+
+constexpr uint32_t kLauncherKeyHoldMs = 300;
+constexpr uint32_t kLauncherKeyWaitMs = 10000;
+std::atomic<bool> s_launcher_exit_waiting{false};
+
+// Waits for Launcher's key (button callbacks run on the esp_timer task, so not there) and restarts
+// while it is still held; the bootloader sees it and opens Launcher. Any other button cancels.
+void LauncherKeyWaitTask(void* arg)
+{
+    const LauncherBootConfig cfg = *static_cast<LauncherBootConfig*>(arg);
+    delete static_cast<LauncherBootConfig*>(arg);
+    const gpio_num_t key = static_cast<gpio_num_t>(cfg.key_gpio);
+    const int pressed_level = cfg.key_level ? 1 : 0;
+    const gpio_num_t others[] = {WAVESHARE_BUTTON_ACTION_PIN, WAVESHARE_BUTTON_UP_PIN,
+                                 WAVESHARE_BUTTON_FUNCTION_PIN, WAVESHARE_BUTTON_DOWN_PIN};
+    constexpr size_t kOtherCount = sizeof(others) / sizeof(others[0]);
+    bool other_down[kOtherCount] = {};
+    for (size_t i = 0; i < kOtherCount; ++i) {
+        other_down[i] = gpio_get_level(others[i]) == 0;
+    }
+
+    const TickType_t start = xTaskGetTickCount();
+    TickType_t held_since = 0;
+    bool held = false;
+    bool cancelled = false;
+    while (!cancelled && xTaskGetTickCount() - start < pdMS_TO_TICKS(kLauncherKeyWaitMs)) {
+        const TickType_t now = xTaskGetTickCount();
+        if (gpio_get_level(key) == pressed_level) {
+            if (!held) {
+                held = true;
+                held_since = now;
+            } else if (now - held_since >= pdMS_TO_TICKS(kLauncherKeyHoldMs)) {
+                ESP_LOGW(kTag, "Launcher key GPIO%ld held: restarting into Launcher",
+                         static_cast<long>(cfg.key_gpio));
+                vTaskDelay(pdMS_TO_TICKS(20));
+                esp_restart();
+            }
+        } else {
+            held = false;
+        }
+        for (size_t i = 0; i < kOtherCount; ++i) {
+            if (others[i] == key) {
+                continue;
+            }
+            const bool down = gpio_get_level(others[i]) == 0;
+            if (down && !other_down[i]) {
+                cancelled = true;
+            }
+            other_down[i] = down;
+        }
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+
+    ESP_LOGI(kTag, "Exit to Launcher %s", cancelled ? "cancelled" : "timed out");
+    (void)overlay_runtime::ClearToast();
+    s_launcher_exit_waiting.store(false);
+    vTaskDelete(nullptr);
+}
+
+void ExitToLauncher()
+{
+    const LauncherBootConfig cfg = ReadLauncherBootConfig();
+    ESP_LOGI(kTag, "Launcher boot config: DDLB=%d LauncherOnKey=%ld LauncherKeyLvl=%d", cfg.ddlb ? 1 : 0,
+             static_cast<long>(cfg.key_gpio), cfg.key_level ? 1 : 0);
+
+    if (cfg.key_gpio >= 0) {
+        const char* key_name = LauncherKeyName(cfg.key_gpio);
+        if (key_name == nullptr) {
+            const std::string text =
+                "Hold Launcher's key (GPIO" + std::to_string(cfg.key_gpio) + ") while powering on";
+            (void)overlay_runtime::ShowToastForDuration(BuildToast(text.c_str(), EmbeddedIconId::kPower), 4000);
+            return;
+        }
+        if (s_launcher_exit_waiting.exchange(true)) {
+            return;
+        }
+        const std::string text = std::string("Hold ") + key_name + " to open Launcher";
+        (void)overlay_runtime::ShowToast(BuildToast(text.c_str(), EmbeddedIconId::kPower));
+        auto* arg = new LauncherBootConfig(cfg);
+        if (xTaskCreate(LauncherKeyWaitTask, "launcher_exit", 3072, arg, 5, nullptr) != pdPASS) {
+            delete arg;
+            s_launcher_exit_waiting.store(false);
+            (void)overlay_runtime::ClearToast();
+            ESP_LOGE(kTag, "Exit to Launcher: task start failed");
+        }
+        return;
+    }
+
+    if (!cfg.ddlb) {
+        // RESET_REASON_CORE_DEEP_SLEEP: the bootloader opens Launcher.
+        PlayFeedback(feedback_service::FeedbackEvent::kShutdown);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+        esp_sleep_enable_timer_wakeup(1000);
+        esp_deep_sleep_start();
+    }
+
+    (void)overlay_runtime::ShowToastForDuration(
+        BuildToast("Launcher opens only on power-on: enable \"DeepSleep starts Launcher\" or a boot key",
+                   EmbeddedIconId::kPower),
+        5000);
+}
+
 void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ESP_LOGI(kTag, "Button intent: button=%s event=%s pressed_ms=%lu",
@@ -1261,17 +1413,13 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
         event.event == button_service::ButtonEvent::kLongPressUp &&
         event.pressed_ms >= kFnShutdownHoldMs) {
         // Under bmorcelli/Launcher (its app partition has subtype "test") the same gesture goes back
-        // to Launcher, as CrossPoint's "exit to Launcher" does: a deep-sleep wake makes Launcher's
-        // bootloader open Launcher (unless its DDLB setting is on; holding Launcher's key while the
-        // board restarts works either way). Standalone it opens the shutdown confirmation.
+        // to Launcher, as CrossPoint's "exit to Launcher" does (see ExitToLauncher()). Standalone it
+        // opens the shutdown confirmation.
         if (esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_TEST, nullptr) !=
             nullptr) {
-            ESP_LOGW(kTag, "FN held %lu ms: restarting into Launcher via deep-sleep wake",
-                     static_cast<unsigned long>(event.pressed_ms));
-            PlayFeedback(feedback_service::FeedbackEvent::kShutdown);
-            vTaskDelay(pdMS_TO_TICKS(300));
-            esp_sleep_enable_timer_wakeup(100 * 1000);
-            esp_deep_sleep_start();
+            ESP_LOGW(kTag, "FN held %lu ms: exit to Launcher", static_cast<unsigned long>(event.pressed_ms));
+            ExitToLauncher();
+            return;
         }
         ESP_LOGI(kTag, "FN held %lu ms: shutdown confirmation", static_cast<unsigned long>(event.pressed_ms));
         HandlePowerKeyPress(power_key_runtime::Press::kLong, nullptr);
