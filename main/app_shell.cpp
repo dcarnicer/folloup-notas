@@ -22,6 +22,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "local_ai_service.h"
+#include "note_service.h"
 #include "imu_service.h"
 #include "input_focus_runtime.h"
 #include "input_runtime_setup.h"
@@ -409,7 +410,7 @@ void ShowOnboardingFromSettingsIfRequested()
         return;
     }
     s_onboarding_from_settings = true;
-    const esp_err_t err = ShowOnboardingScreen(display_service::RefreshMode::kFull);
+    const esp_err_t err = ShowOnboardingScreen(display_service::MenuChangeRefreshMode());
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Manual onboarding launch failed: %s", esp_err_to_name(err));
     }
@@ -424,14 +425,14 @@ void HandleOnboardingDismissIfRequested()
     }
     if (s_onboarding_from_settings) {
         s_onboarding_from_settings = false;
-        const esp_err_t err = ShowSettingsScreen(display_service::RefreshMode::kFull);
+        const esp_err_t err = ShowSettingsScreen(display_service::MenuChangeRefreshMode());
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Onboarding dismiss -> settings failed: %s", esp_err_to_name(err));
         }
         return;
     }
     MarkOnboardingViewed();
-    const esp_err_t err = ShowHomeScreen(display_service::RefreshMode::kFull);
+    const esp_err_t err = ShowHomeScreen(display_service::MenuChangeRefreshMode());
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Onboarding dismiss -> home failed: %s", esp_err_to_name(err));
     }
@@ -476,7 +477,7 @@ void ShowDetailsScreenIfRequested()
         return;
     }
     const esp_err_t err =
-        ShowDetailsScreen(recording_id, source, display_service::RefreshMode::kFull);
+        ShowDetailsScreen(recording_id, source, display_service::InScreenRefreshMode());
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Show details screen failed: %s", esp_err_to_name(err));
     }
@@ -491,16 +492,16 @@ void HandleDetailsBackIfRequested()
     esp_err_t err = ESP_OK;
     switch (details_page_runtime::SourcePage()) {
         case DetailsPageSource::kNotes:
-            err = ShowNotesScreen(display_service::RefreshMode::kFull);
+            err = ShowNotesScreen(display_service::InScreenRefreshMode());
             break;
         case DetailsPageSource::kTodos:
-            err = ShowTodosScreen(display_service::RefreshMode::kFull);
+            err = ShowTodosScreen(display_service::InScreenRefreshMode());
             break;
         case DetailsPageSource::kFollowUp:
-            err = ShowFollowUpScreen(display_service::RefreshMode::kFull);
+            err = ShowFollowUpScreen(display_service::InScreenRefreshMode());
             break;
         default:
-            err = ShowHomeScreen(display_service::RefreshMode::kFull);
+            err = ShowHomeScreen(display_service::InScreenRefreshMode());
             break;
     }
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
@@ -633,22 +634,22 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
         case footer_runtime::FooterFocusItem::kHome:
             result.play_feedback = true;
             result.feedback_cue = app_interaction::FeedbackCue::kClick;
-            err = ShowHomeScreen(display_service::RefreshMode::kFull);
+            err = ShowHomeScreen(display_service::MenuChangeRefreshMode());
             break;
         case footer_runtime::FooterFocusItem::kSettings:
             result.play_feedback = true;
             result.feedback_cue = app_interaction::FeedbackCue::kClick;
-            err = ShowSettingsScreen(display_service::RefreshMode::kFull);
+            err = ShowSettingsScreen(display_service::MenuChangeRefreshMode());
             break;
         case footer_runtime::FooterFocusItem::kWifi:
             result.play_feedback = true;
             result.feedback_cue = app_interaction::FeedbackCue::kClick;
-            err = ShowWifiScreen(display_service::RefreshMode::kFull);
+            err = ShowWifiScreen(display_service::MenuChangeRefreshMode());
             break;
         case footer_runtime::FooterFocusItem::kTime:
             result.play_feedback = true;
             result.feedback_cue = app_interaction::FeedbackCue::kClick;
-            err = ShowTimeScreen(display_service::RefreshMode::kFull);
+            err = ShowTimeScreen(display_service::MenuChangeRefreshMode());
             break;
         case footer_runtime::FooterFocusItem::kSticky:
             // Opens the follow-up sticky overlay (or a nudge toast). The overlay owns its own
@@ -674,35 +675,35 @@ app_interaction::InputResult HandleFooterActivate(footer_runtime::FooterFocusIte
 bool HandleDashboardMenuItem(int menu_index, void*)
 {
     if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kVibeCheck)) {
-        const esp_err_t err = ShowVibeCheckScreen(display_service::RefreshMode::kFull);
+        const esp_err_t err = ShowVibeCheckScreen(display_service::MenuChangeRefreshMode());
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Show vibe check screen failed: %s", esp_err_to_name(err));
         }
         return true;
     }
     if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kSummarize)) {
-        const esp_err_t err = ShowSummarizeScreen(display_service::RefreshMode::kFull);
+        const esp_err_t err = ShowSummarizeScreen(display_service::MenuChangeRefreshMode());
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Show summarize screen failed: %s", esp_err_to_name(err));
         }
         return true;
     }
     if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kNotes)) {
-        const esp_err_t err = ShowNotesScreen(display_service::RefreshMode::kFull);
+        const esp_err_t err = ShowNotesScreen(display_service::MenuChangeRefreshMode());
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Show notes screen failed: %s", esp_err_to_name(err));
         }
         return true;
     }
     if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kTodos)) {
-        const esp_err_t err = ShowTodosScreen(display_service::RefreshMode::kFull);
+        const esp_err_t err = ShowTodosScreen(display_service::MenuChangeRefreshMode());
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Show todos screen failed: %s", esp_err_to_name(err));
         }
         return true;
     }
     if (menu_index == static_cast<int>(epaper_ui::DashboardMenuItem::kFollowUp)) {
-        const esp_err_t err = ShowFollowUpScreen(display_service::RefreshMode::kFull);
+        const esp_err_t err = ShowFollowUpScreen(display_service::MenuChangeRefreshMode());
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Show follow-up screen failed: %s", esp_err_to_name(err));
         }
@@ -1224,11 +1225,38 @@ void HandleWifiEvent(const wifi_service::Event& event, void*)
     (void)SyncWifiPageState(true);
 }
 
+void HandlePowerKeyPress(power_key_runtime::Press press, void*);
+
+// notas-voz: on the Waveshare ESP32-S3-ePaper-3.97 the PWR key only drives the AXP2101 (on after 1 s,
+// hardware off after 6 s); its press never reaches the ESP32, by IRQ or GPIO (Waveshare's own examples
+// don't read it either). Holding FN (the rocker centre) for 3 s and releasing opens the same shutdown
+// confirmation the power key would have shown. FN long press has no other action on any page.
+constexpr uint32_t kFnShutdownHoldMs = 3000;
+
 void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ESP_LOGI(kTag, "Button intent: button=%s event=%s pressed_ms=%lu",
              ButtonIdName(event.button), ButtonEventName(event.event),
              static_cast<unsigned long>(event.pressed_ms));
+
+    // notas-voz: BOOT/PWR short press locks and unlocks the screen, like an e-reader's power key (on
+    // this board PWR shares GPIO0 with BOOT, and its short press otherwise just duplicated the
+    // wheel). Holding it still records. With an input-capturing overlay open (select list, keyboard,
+    // the "choose recording type" list) the press keeps its normal meaning there.
+    if (event.button == button_service::ButtonId::kAction &&
+        event.event == button_service::ButtonEvent::kSingleClick &&
+        !overlay_runtime::IsInputCaptured()) {
+        HandlePowerKeyPress(power_key_runtime::Press::kShort, nullptr);
+        return;
+    }
+
+    if (event.button == button_service::ButtonId::kFunction &&
+        event.event == button_service::ButtonEvent::kLongPressUp &&
+        event.pressed_ms >= kFnShutdownHoldMs) {
+        ESP_LOGI(kTag, "FN held %lu ms: shutdown confirmation", static_cast<unsigned long>(event.pressed_ms));
+        HandlePowerKeyPress(power_key_runtime::Press::kLong, nullptr);
+        return;
+    }
 
     const app_interaction::InputResult overlay_result =
         input_focus_runtime::HandleButtonEvent(event);
@@ -1589,6 +1617,7 @@ void InitRecordingArchiveService()
 {
     recording_archive_service::SetEventHandler(HandleRecordingArchiveEvent, nullptr);
     recording_archive_service::Init();
+    (void)note_service::Init();  // notas-voz: Markdown note per saved transcript
 }
 
 void InitLocalAiService()
