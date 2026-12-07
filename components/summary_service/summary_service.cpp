@@ -17,6 +17,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
 #include "followup_task_config.h"
 #include "local_ai_service.h"
 #include "recording_archive_service.h"
@@ -971,9 +973,11 @@ esp_err_t Init()
                 ESP_LOGE(kTag, "Failed to create summary queue");
                 return ESP_ERR_NO_MEM;
             }
-            if (xTaskCreatePinnedToCore(WorkerTask, "summary_service", kWorkerTaskStackWords, nullptr,
-                                        followup_task_config::kPriorityLocalAi, nullptr,
-                                        followup_task_config::kSystemCore) != pdPASS) {
+            // notas-voz: long-lived 8 KB worker; its stack lives in PSRAM to leave internal RAM free.
+            if (xTaskCreatePinnedToCoreWithCaps(WorkerTask, "summary_service", kWorkerTaskStackWords,
+                                                nullptr, followup_task_config::kPriorityLocalAi, nullptr,
+                                                followup_task_config::kSystemCore,
+                                                MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) != pdPASS) {
                 ESP_LOGE(kTag, "Failed to start summary worker");
                 vQueueDelete(s_queue);
                 s_queue = nullptr;

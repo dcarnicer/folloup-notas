@@ -9,6 +9,8 @@
 #include "followup_task_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
 #include "local_ai_service.h"
 
 namespace transcription_service {
@@ -111,7 +113,7 @@ void RunTranscription(void* raw_context)
 void WorkerTask(void* context)
 {
     RunTranscription(context);
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 }  // namespace
@@ -210,9 +212,12 @@ bool BeginTranscription(recording_service::RecordedClipPtr clip)
 
     const auto sample_count = task_context->clip->sample_count();
     TaskHandle_t task = nullptr;
-    const BaseType_t created = xTaskCreatePinnedToCore(
+    // notas-voz (as in renjith100/folloup-sticky 54f8022): internal RAM has no 8 KB block once
+    // Wi-Fi is up, so this task's stack lives in PSRAM. It never writes to flash.
+    const BaseType_t created = xTaskCreatePinnedToCoreWithCaps(
         WorkerTask, "transcription", kWorkerTaskStackWords, task_context,
-        followup_task_config::kPriorityLocalAi, &task, followup_task_config::kSystemCore);
+        followup_task_config::kPriorityLocalAi, &task, followup_task_config::kSystemCore,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (created != pdPASS) {
         delete task_context;
         std::lock_guard<std::mutex> lock(s_mutex);

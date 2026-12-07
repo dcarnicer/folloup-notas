@@ -12,6 +12,8 @@
 #include "followup_task_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
 #include "overlay_runtime.h"
 #include "page_navigation/page_focus_projection.h"
 #include "project_assets.h"
@@ -43,7 +45,7 @@ void TranscribeWorker(void* arg)
         (void)recording_session_service::BeginArchivedTranscription(*recording_id);
     }
     s_transcribe_worker_active.store(false, std::memory_order_release);
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 void AdvanceInteractionGenerationLocked()
@@ -347,9 +349,12 @@ void TranscribeCurrentIdea()
         return;  // a re-transcribe is already running
     }
     auto* recording_id_arg = new std::string(std::move(recording_id));
-    const BaseType_t created = xTaskCreatePinnedToCore(
+    // notas-voz (as in renjith100/folloup-sticky 54f8022): internal RAM has no 8 KB block once
+    // Wi-Fi is up, so this task's stack lives in PSRAM. It never writes to flash.
+    const BaseType_t created = xTaskCreatePinnedToCoreWithCaps(
         TranscribeWorker, "vibe_txcribe", kTranscribeWorkerStackWords, recording_id_arg,
-        followup_task_config::kPriorityLocalAi, nullptr, followup_task_config::kAppCore);
+        followup_task_config::kPriorityLocalAi, nullptr, followup_task_config::kAppCore,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (created != pdPASS) {
         delete recording_id_arg;
         s_transcribe_worker_active.store(false, std::memory_order_release);
