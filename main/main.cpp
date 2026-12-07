@@ -3,14 +3,33 @@
 
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_partition.h"
 #include "nvs_flash.h"
+
+namespace {
+// Under bmorcelli/Launcher the Launcher itself lives in an app partition of subtype "test", and
+// the NVS partition is shared by Launcher and every installed firmware (Launcher keeps its boot
+// key and its app list there). Erasing it would wipe all of that, so never erase when running
+// under a launcher; run without persistent settings instead.
+bool RunningUnderLauncher()
+{
+    return esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_TEST,
+                                    nullptr) != nullptr;
+}
+}  // namespace
 
 extern "C" void app_main(void)
 {
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
-        ESP_ERROR_CHECK(nvs_flash_erase());
-        err = nvs_flash_init();
+        if (RunningUnderLauncher()) {
+            ESP_LOGE("Main", "NVS unusable (%s) and shared with Launcher: not erasing it; "
+                     "settings will not persist", esp_err_to_name(err));
+            err = ESP_OK;
+        } else {
+            ESP_ERROR_CHECK(nvs_flash_erase());
+            err = nvs_flash_init();
+        }
     }
     ESP_ERROR_CHECK(err);
 
