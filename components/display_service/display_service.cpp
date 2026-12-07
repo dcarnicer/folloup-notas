@@ -29,6 +29,7 @@
 #include "epaper_panel.h"
 #include "esp_check.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "followup_task_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -77,6 +78,8 @@ std::mutex s_state_mutex;
 std::mutex s_panel_mutex;
 std::mutex s_command_queue_mutex;
 bool s_display_sleeping = false;
+// Start of the command being rendered, so each drive can log how long the CPU render took.
+int64_t s_command_start_us = 0;
 std::atomic<bool> s_refresh_in_progress = false;
 std::atomic<ScreenId> s_current_screen = ScreenId::kHome;
 epaper_ui::StatusBarState s_status_bar_state = {};
@@ -550,9 +553,10 @@ esp_err_t RefreshForMode(EpaperPanel& panel, RefreshMode refresh_mode)
     // Logged on every panel drive so a refresh complaint can be read off the device
     // instead of inferred: which waveform actually ran, on which screen, and in what
     // order relative to the other refreshes a page kicks off.
-    ESP_LOGI(kTag, "panel drive: mode=%s screen=%d",
+    ESP_LOGI(kTag, "panel drive: mode=%s screen=%d render=%lldms",
              RefreshModeName(refresh_mode),
-             static_cast<int>(s_current_screen.load(std::memory_order_relaxed)));
+             static_cast<int>(s_current_screen.load(std::memory_order_relaxed)),
+             static_cast<long long>((esp_timer_get_time() - s_command_start_us) / 1000));
     switch (refresh_mode) {
         case RefreshMode::kFull:
             return panel.RefreshFullBase();
@@ -922,16 +926,22 @@ esp_err_t EnqueueDisplayCommand(const DisplayCommand& incoming)
         // full and leave ghosting. Never lose a queued full: promote the survivor
         // so a full-screen refresh still happens.
         if (implies_full_refresh(pending) && !implies_full_refresh(merged)) {
+            // Keep the pending clean's own waveform: a queued kFast (menu-change clean) must
+            // not turn into the 2.1 s mode-1 full flash just because a partial arrived.
+            const RefreshMode pending_clean_mode =
+                pending.type == DisplayCommandType::kRefreshOverlay
+                    ? RefreshMode::kFull
+                    : pending.refresh_request.refresh_mode;
             if (merged.type == DisplayCommandType::kSetScreen) {
-                // Keep the screen transition, just make it a full refresh.
-                merged.refresh_request.refresh_mode = RefreshMode::kFull;
+                // Keep the screen transition, just make it a clean refresh.
+                merged.refresh_request.refresh_mode = pending_clean_mode;
             } else {
                 // A full-screen refresh of the current screen also repaints the
                 // current overlays, so it safely subsumes a dropped overlay or
                 // screen partial.
                 merged.type = DisplayCommandType::kRefreshCurrent;
                 merged.screen = s_current_screen.load(std::memory_order_relaxed);
-                merged.refresh_request.refresh_mode = RefreshMode::kFull;
+                merged.refresh_request.refresh_mode = pending_clean_mode;
                 merged.refresh_request.scope = RefreshScope::kScreen;
             }
         }
@@ -996,6 +1006,9 @@ esp_err_t RefreshCurrentScreenRegionLocked()
     CaptureUnderlaySnapshot(panel.framebuffer());
     DrawCurrentOverlays(panel.framebuffer(), snapshot);
 
+    ESP_LOGI(kTag, "region drive: screen=%d render=%lldms",
+             static_cast<int>(s_current_screen.load(std::memory_order_relaxed)),
+             static_cast<long long>((esp_timer_get_time() - s_command_start_us) / 1000));
     RefreshBusyGuard refresh_busy;
     const esp_err_t err = panel.RefreshChangedRegion();
     if (err != ESP_OK) {
@@ -1107,6 +1120,7 @@ void DisplayTask(void*)
         if (xQueueReceive(s_command_queue, &command, portMAX_DELAY) != pdTRUE) {
             continue;
         }
+        s_command_start_us = esp_timer_get_time();
 
         ESP_LOGI(kTag,
                  "Display command requested: type=%d screen=%d mode=%s scope=%s source=%s",
@@ -1200,8 +1214,15 @@ esp_err_t StartDisplayTask()
 
 RefreshMode MergeRefreshMode(RefreshMode lhs, RefreshMode rhs)
 {
-    return lhs == RefreshMode::kFull || rhs == RefreshMode::kFull ? RefreshMode::kFull
-                                                                  : RefreshMode::kPartial;
+    // Strongest wins: full > fast (clean) > partial. Collapsing kFast to kPartial dropped a
+    // pending menu-change clean (ghosting).
+    if (lhs == RefreshMode::kFull || rhs == RefreshMode::kFull) {
+        return RefreshMode::kFull;
+    }
+    if (lhs == RefreshMode::kFast || rhs == RefreshMode::kFast) {
+        return RefreshMode::kFast;
+    }
+    return RefreshMode::kPartial;
 }
 
 bool FullRefreshOnlyOnMenuChange()
@@ -1243,7 +1264,7 @@ RefreshRequest MergeRefreshRequest(const RefreshRequest& lhs, const RefreshReque
     merged.refresh_mode = MergeRefreshMode(lhs.refresh_mode, rhs.refresh_mode);
     // kScreen (always refresh) dominates kRegion (skip when unchanged); a full refresh
     // is always whole-screen.
-    merged.scope = merged.refresh_mode == RefreshMode::kFull ||
+    merged.scope = merged.refresh_mode != RefreshMode::kPartial ||
                            lhs.scope == RefreshScope::kScreen ||
                            rhs.scope == RefreshScope::kScreen
                        ? RefreshScope::kScreen

@@ -117,6 +117,7 @@ void DrawText(const DrawPixelFn& draw_pixel,
     const FontSelection selection = FontForRole(role);
     int cursor_x = x;
     bool first_glyph = true;
+    const bool unscaled = selection.scale_numerator == selection.scale_denominator;
     epaper_font::ForEachGlyph(*selection.font, text, [&](uint32_t, const epaper_font::GlyphRef& ref) {
         const epaper_font::GlyphBitmap* glyph = ref.glyph;
         if (glyph == nullptr) {
@@ -130,6 +131,23 @@ void DrawText(const DrawPixelFn& draw_pixel,
         const int glyph_x = cursor_x + ScaleMetric(glyph->bearing_x, selection);
         const int glyph_y = y + ScaleMetric(selection.font->ascent, selection) -
                             ScaleMetric(glyph->bearing_y, selection);
+
+        if (unscaled) {
+            // Every role renders its font at native size today: skip the per-pixel 64-bit
+            // ScaleMetric divisions (software __divdi3 on Xtensa).
+            const uint8_t* bits = ref.bitmaps + glyph->bitmap_offset;
+            const size_t bit_count = static_cast<size_t>(glyph->bitmap_byte_count) * 8U;
+            size_t bit_index = 0;
+            for (int row = 0; row < glyph->height; ++row) {
+                for (int col = 0; col < glyph->width; ++col, ++bit_index) {
+                    if (bit_index < bit_count && (bits[bit_index >> 3] & (0x80U >> (bit_index & 7U))) != 0) {
+                        draw_pixel(glyph_x + col, glyph_y + row, color);
+                    }
+                }
+            }
+            cursor_x += glyph->advance;
+            return true;
+        }
 
         for (int row = 0; row < glyph->height; ++row) {
             const int row_start = glyph_y + ScaleMetric(row, selection);

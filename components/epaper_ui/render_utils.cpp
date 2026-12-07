@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstring>
 
 namespace epaper_ui {
 
@@ -57,6 +58,20 @@ bool RoundedRectContains(int width, int height, int radius, int x, int y)
     const int dy = y - corner_center_y;
     const int rr = clamped_radius - 1;
     return (dx * dx) + (dy * dy) <= (rr * rr) + rr;
+}
+
+// Rows clipped off by a rounded corner at column `col` (identical at top and bottom).
+int RoundedRectColumnInset(int width, int height, int radius, int col)
+{
+    const int r = std::max(0, std::min(radius, std::min(width, height) / 2));
+    if (r <= 0 || (col >= r && col < width - r)) {
+        return 0;
+    }
+    int inset = 0;
+    while (inset < r && !RoundedRectContains(width, height, radius, col, inset)) {
+        ++inset;
+    }
+    return inset;
 }
 
 }  // namespace
@@ -170,22 +185,44 @@ void FillPortraitRect(uint8_t* framebuffer,
                       const UiRect& rect,
                       uint8_t tone)
 {
-    if (rect.IsEmpty()) {
+    if (framebuffer == nullptr || rect.IsEmpty()) {
         return;
     }
-
-    for (int row = 0; row < rect.height; ++row) {
-        for (int col = 0; col < rect.width; ++col) {
-            const int px = rect.x + col;
-            const int py = rect.y + row;
-            DrawPortraitPixel(framebuffer,
-                              raw_width,
-                              raw_height,
-                              portrait_width,
-                              portrait_height,
-                              px,
-                              py,
-                              ShouldDrawBlackForTone(px, py, tone));
+    const int x0 = std::max(0, rect.x);
+    const int x1 = std::min({rect.x + rect.width, portrait_width, raw_height});
+    const int y0 = std::max(0, rect.y);
+    const int y1 = std::min({rect.y + rect.height, portrait_height, raw_width});
+    if (x0 >= x1 || y0 >= y1) {
+        return;
+    }
+    const size_t stride = static_cast<size_t>(raw_width / 8);
+    const int body_start = std::min(y1, (y0 + 7) & ~7);
+    const int body_end = std::max(body_start, y1 & ~7);
+    for (int px = x0; px < x1; ++px) {
+        uint8_t* row = framebuffer + static_cast<size_t>(raw_height - 1 - px) * stride;
+        const auto put = [&](int py) {
+            const uint8_t mask = static_cast<uint8_t>(0x80U >> (py & 7));
+            if (ShouldDrawBlackForTone(px, py, tone)) {
+                row[py >> 3] &= static_cast<uint8_t>(~mask);
+            } else {
+                row[py >> 3] |= mask;
+            }
+        };
+        for (int py = y0; py < body_start; ++py) {
+            put(py);
+        }
+        if (body_end > body_start) {
+            uint8_t white_bits = 0xFF;
+            for (int bit = 0; bit < 8; ++bit) {
+                if (ShouldDrawBlackForTone(px, body_start + bit, tone)) {
+                    white_bits &= static_cast<uint8_t>(~(0x80U >> bit));
+                }
+            }
+            std::memset(row + (body_start >> 3), white_bits,
+                        static_cast<size_t>((body_end - body_start) >> 3));
+        }
+        for (int py = body_end; py < y1; ++py) {
+            put(py);
         }
     }
 }
@@ -251,23 +288,10 @@ void FillRoundedPortraitRect(uint8_t* framebuffer,
     if (rect.IsEmpty()) {
         return;
     }
-
-    for (int row = 0; row < rect.height; ++row) {
-        for (int col = 0; col < rect.width; ++col) {
-            if (!RoundedRectContains(rect.width, rect.height, radius, col, row)) {
-                continue;
-            }
-            const int px = rect.x + col;
-            const int py = rect.y + row;
-            DrawPortraitPixel(framebuffer,
-                              raw_width,
-                              raw_height,
-                              portrait_width,
-                              portrait_height,
-                              px,
-                              py,
-                              ShouldDrawBlackForTone(px, py, tone));
-        }
+    for (int col = 0; col < rect.width; ++col) {
+        const int inset = RoundedRectColumnInset(rect.width, rect.height, radius, col);
+        FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                         {rect.x + col, rect.y + inset, 1, rect.height - (2 * inset)}, tone);
     }
 }
 
@@ -284,36 +308,30 @@ void DrawRoundedPortraitBorder(uint8_t* framebuffer,
     if (rect.IsEmpty() || thickness <= 0) {
         return;
     }
-
     const int border = std::min(thickness, std::min(rect.width, rect.height) / 2);
     if (border <= 0) {
         return;
     }
-
-    for (int row = 0; row < rect.height; ++row) {
-        for (int col = 0; col < rect.width; ++col) {
-            const bool in_outer = RoundedRectContains(rect.width, rect.height, radius, col, row);
-            const bool in_inner =
-                RoundedRectContains(rect.width - (2 * border),
-                                    rect.height - (2 * border),
-                                    std::max(0, radius - border),
-                                    col - border,
-                                    row - border);
-            if (!in_outer || in_inner) {
-                continue;
-            }
-
-            const int px = rect.x + col;
-            const int py = rect.y + row;
-            DrawPortraitPixel(framebuffer,
-                              raw_width,
-                              raw_height,
-                              portrait_width,
-                              portrait_height,
-                              px,
-                              py,
-                              ShouldDrawBlackForTone(px, py, tone));
+    const int inner_width = rect.width - (2 * border);
+    const int inner_height = rect.height - (2 * border);
+    const int inner_radius = std::max(0, radius - border);
+    const auto fill_rows = [&](int col, int from, int to) {
+        if (to > from) {
+            FillPortraitRect(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
+                             {rect.x + col, rect.y + from, 1, to - from}, tone);
         }
+    };
+    for (int col = 0; col < rect.width; ++col) {
+        const int outer = RoundedRectColumnInset(rect.width, rect.height, radius, col);
+        const int inner_col = col - border;
+        if (inner_width <= 0 || inner_height <= 0 || inner_col < 0 || inner_col >= inner_width) {
+            fill_rows(col, outer, rect.height - outer);
+            continue;
+        }
+        const int inner =
+            border + RoundedRectColumnInset(inner_width, inner_height, inner_radius, inner_col);
+        fill_rows(col, outer, inner);
+        fill_rows(col, rect.height - inner, rect.height - outer);
     }
 }
 

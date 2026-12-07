@@ -69,3 +69,8 @@ CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
 # Accented note file names on the SD card (FatFs long names in UTF-8).
 # CONFIG_FATFS_API_ENCODING_ANSI_OEM is not set
 CONFIG_FATFS_API_ENCODING_UTF_8=y
+
+# Speed: -Og (debug) left the per-pixel UI helpers as real calls (3 calls/pixel in
+# FillPortraitRect). -Os overall keeps the app under Launcher's 3.2 MB slot (-O2 overall
+# is 3.4 MB); components/epaper_ui adds -O2 for the renderer, the hot path.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y

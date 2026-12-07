@@ -1136,7 +1136,10 @@ void HandleTimezoneEvent(const timezone_service::Event& event, void*)
     const esp_err_t status_bar_err =
         s_startup_complete.load(std::memory_order_relaxed)
             ? status_bar_runtime::UpdateDisplayStateAndRequestRefresh(
-                  display_service::RefreshMode::kPartial)
+                  display_service::RefreshRequest{
+                      .refresh_mode = display_service::RefreshMode::kPartial,
+                      .scope = display_service::RefreshScope::kRegion,
+                  })
             : status_bar_runtime::UpdateDisplayState();
     if (status_bar_err != ESP_OK && status_bar_err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Status bar update after time event failed: %s",
@@ -1178,7 +1181,10 @@ void HandleLocalAiEvent(const local_ai_service::Event& event, void*)
     const esp_err_t status_bar_err =
         s_startup_complete.load(std::memory_order_relaxed)
             ? status_bar_runtime::UpdateDisplayStateAndRequestRefresh(
-                  display_service::RefreshMode::kPartial)
+                  display_service::RefreshRequest{
+                      .refresh_mode = display_service::RefreshMode::kPartial,
+                      .scope = display_service::RefreshScope::kRegion,
+                  })
             : status_bar_runtime::UpdateDisplayState();
     if (status_bar_err != ESP_OK && status_bar_err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Status bar update after Local AI event failed: %s",

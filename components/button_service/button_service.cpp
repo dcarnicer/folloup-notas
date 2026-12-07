@@ -114,11 +114,26 @@ void ButtonEventCallback(void* button_handle, void* user_data)
     ButtonEvent app_event = ButtonEvent::kPressDown;
     if (context != nullptr && s_event_handler != nullptr &&
         ToButtonEvent(event, &app_event)) {
+        // notas-voz: FN (rocker OK) has no double-click action, so report its tap on release
+        // (CrossPoint-style confirm) instead of waiting out the 180 ms double-click window:
+        // iot_button only emits SINGLE_CLICK once short_press_time has passed after the
+        // release. The library's own SINGLE/DOUBLE_CLICK for FN is dropped so a tap is
+        // never handled twice.
+        const bool click_on_release = context->id == ButtonId::kFunction;
+        if (click_on_release && (app_event == ButtonEvent::kSingleClick ||
+                                 app_event == ButtonEvent::kDoubleClick)) {
+            return;
+        }
         ButtonEventInfo event_info = {};
         event_info.button = context->id;
         event_info.event = app_event;
         event_info.pressed_ms = pressed_ms;
         s_event_handler(event_info, s_event_handler_context);
+        if (click_on_release && app_event == ButtonEvent::kPressUp &&
+            pressed_ms < context->long_press_ms) {
+            event_info.event = ButtonEvent::kSingleClick;
+            s_event_handler(event_info, s_event_handler_context);
+        }
     }
 }
 

@@ -9,3 +9,7 @@ idf_component_register(
 )
 
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
+
+# notas-voz: the UI renderer is the hot path (every frame is drawn here); build it with -O2
+# while the rest of the firmware uses -Os to fit Launcher's app slot.
+target_compile_options(${COMPONENT_LIB} PRIVATE -O2)
