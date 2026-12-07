@@ -1,0 +1,13 @@
+# Example build-time defaults for the AI providers and notes. Copy to `sdkconfig.notas`
+# (untracked) and build with:
+#   ./scripts/idf.sh -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.notas" build
+# Never put API keys here: enter them in the setup portal (they are stored in NVS).
+# After editing, delete `sdkconfig` so the new defaults are applied.
+CONFIG_FOLLOWUP_TRANSCRIPTION_URL="https://api.groq.com/openai/v1/audio/transcriptions"
+CONFIG_FOLLOWUP_TRANSCRIPTION_MODEL="whisper-large-v3-turbo"
+CONFIG_FOLLOWUP_TRANSCRIPTION_LANGUAGE="es"
+CONFIG_FOLLOWUP_LLM_URL="https://api.deeprelay.ai/v1"
+CONFIG_FOLLOWUP_LLM_MODEL="deeprelay/deepseek-v4.1-flash"
+CONFIG_FOLLOWUP_LLM_SYSTEM_PROMPT="Responde siempre en español de España, en texto plano, sin Markdown ni emojis."
+CONFIG_FOLLOWUP_NOTES_ENABLED=y
+CONFIG_FOLLOWUP_NOTES_DIR="notas"

@@ -1,8 +1,23 @@
-# Followup — local AI on Waveshare
+# Followup — voice notes on the Waveshare ESP32-S3-ePaper-3.97
 
-Followup is a place to capture your thoughts — whether it's an idea, a to-do, or just a note. Record what's on your mind at that light-bulb moment, before it slips away, and Followup helps you organize it afterward. Your own Diction/Parakeet server transcribes recordings, and Ollama generates summaries. Everything is stored on your SD card.
+Followup is a place to capture your thoughts — whether it's an idea, a to-do, or just a note. Record what's on your mind at that light-bulb moment, before it slips away, and Followup helps you organize it afterward. The device talks directly to an OpenAI-compatible speech-to-text API (for example Groq Whisper) and to any OpenAI-compatible LLM you configure, and writes every capture as a clean Markdown note to the SD card. No server of your own is needed.
 
 It runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com/ESP32-S3-ePaper-3.97), so your thoughts live on a quiet, always-on screen you can place anywhere — a constant, low-interruption reminder instead of one more notification buried in your phone.
+
+## About this fork (`notas-voz`)
+
+This is a personal fork for the Waveshare ESP32-S3-ePaper-3.97, built on the FolloUp lineage below. Changes in this fork:
+
+- **Direct AI providers:** OpenAI-compatible transcription (Groq Whisper by default, language hint) and any OpenAI-compatible LLM (`/chat/completions`), each with its own URL, model and key, configured in the portal. Replaces the Ollama/Diction pair of the base fork.
+- **Markdown notes on the SD card** (`components/note_service`), in the spirit of [forrest-notes](https://github.com/Forrest404/forrest-notes): one note per transcript in `notas/`, regenerated in place, with a `notas` console command to retry.
+- **Spanish and accented text** on screen (Latin-1 glyphs and UTF-8 rendering) and accented file names on the SD card.
+- **60 s recordings** (was 10 s).
+- **Memory:** the HTTPS workers run on PSRAM stacks and mbedTLS uses software AES, because with Wi-Fi up no 8 KB block of internal RAM is left (`task_start_failed`).
+- **CrossPoint-style refreshes:** partial refreshes inside a screen; a cleaning refresh only on a menu change once the panel has run enough partials, using the vendor fast clean (`0x22 = 0xD7`, `0x1A = 0x6A`) as CrossPoint's HALF refresh does on this board; lock/unlock uses it too. The full waveform is kept for boot and Settings → force refresh.
+- **Wi-Fi with several access points on one SSID:** retries the strongest AP and ignores weak ones, instead of falling back to a −86 dBm AP after the first WPA3 timeout.
+- **Buttons:** BOOT/PWR tap locks, rocker middle held 3 s opens the shutdown confirmation (PWR never reaches the ESP32 on this board).
+
+See [Credits and license](#credits-and-license).
 
 ## One-Sentence Positioning
 
@@ -22,11 +37,11 @@ It runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com/ESP32
 
 Press record and speak. Every capture starts as a voice recording, tagged as an **Idea**, a **To-do**, or a **Note**, so you can get the thought down the instant it arrives without stopping to type.
 
-### 2. Local Transcription and Summarization
+### 2. Transcription, Markdown Notes and Summaries
 
-Once a recording is saved, your local transcription server transcribes the audio and Ollama summarizes it — turning a rambling voice memo into readable text and a concise summary you can scan at a glance.
+Once a recording is saved, the device sends it to an OpenAI-compatible transcription endpoint (Groq Whisper by default, with a language hint), then asks your LLM (any `/chat/completions` provider) to turn the transcript into a clean Markdown note: title, one-line summary, tidy text, tasks as checkboxes, tags, an optional dated event, and the verbatim transcript in a folded callout. Notes land in `notas/` on the SD card, ready for Obsidian. The same LLM writes the on-device summaries.
 
-Configure an OpenAI-compatible transcription endpoint (Diction with Parakeet, or a compatible Whisper server), its model and optional bearer token, plus an Ollama server and installed model. No Gemini account is used. See [Local AI setup](docs/local-ai-service.md).
+Each provider has its own URL, model and API key, entered in the setup portal. See [AI providers](docs/local-ai-service.md) and [Markdown notes](docs/markdown-notes.md).
 
 ### 3. Everything Stored on Your SD Card
 
@@ -78,20 +93,18 @@ The board also carries an SHTC3 temperature/humidity sensor on the shared I2C bu
 
 ## Controls
 
-Followup is driven entirely by the three physical controls: a rocker, the BOOT button, and the PWR button.
+Followup is driven by a rocker, the BOOT button and the PWR button. On this board **PWR and BOOT reach the ESP32 on the same line (GPIO0)**: the AXP2101 never reports PWR presses to the firmware (neither through its IRQ line nor its latched status registers), so both buttons behave the same.
 
 | Control | Action |
 | --- | --- |
 | Rocker up / down | Move the selection; hold to repeat |
 | Rocker down, held | Back out of a list or card you have entered |
 | Rocker middle | Select / confirm |
-| BOOT, tap | Select / confirm |
-| BOOT, press and hold | Record — recording starts on the hold and stops when you let go |
-| PWR, tap | Lock the screen, or unlock it |
-| PWR, hold ~1s | Open the shutdown confirmation |
-| PWR, hold 6s | Hardware power-off, straight from the PMIC |
-
-Recording is exclusive to BOOT, so no other control can start or stop a capture by accident. The 6-second PWR hold bypasses the firmware entirely and always cuts power.
+| Rocker middle, held 3 s and released | Open the shutdown confirmation |
+| BOOT or PWR, tap | Lock the screen, or unlock it (inside a picker or the keyboard it confirms instead) |
+| BOOT or PWR, press and hold | Record — recording starts on the hold and stops when you let go |
+| PWR, hold 1 s while off | Power on (PMIC) |
+| PWR, hold 6 s | Hardware power-off from the PMIC (on battery; USB may keep it powered) |
 
 ## Product Value Summary
 
@@ -109,12 +122,23 @@ Use ESP-IDF **v5.5.4**, target **esp32s3**, and the existing `build/` directory:
 ```
 
 `scripts/idf.sh` uses `$IDF_PATH`, or `~/.espressif/v5.5.4/esp-idf` by default.
+Optional build-time provider defaults (no keys) can go in an untracked
+`sdkconfig.notas`; start from [`sdkconfig.notas.example`](sdkconfig.notas.example):
+
+```sh
+cp sdkconfig.notas.example sdkconfig.notas
+./scripts/idf.sh -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.notas" build
+```
+
 On first boot, join the device's `Followup-XXXXXX` Wi-Fi network and open
-`http://192.168.4.1` to save home Wi-Fi and local AI settings. Settings persist in NVS.
-Use public HTTPS server addresses for phone-hotspot use. This deployment uses
-`https://diction.alexkibler.com/v1/audio/transcriptions` and the authenticated
-`https://diction.alexkibler.com/ollama` proxy. Your Mac and home server must remain
-online. A `.local` or private LAN address works only on that LAN.
+`http://192.168.4.1` to save home Wi-Fi, the AI provider keys and the time zone.
+Settings persist in NVS. Later, Settings → Access Point reopens the portal; while the
+device is also on your Wi-Fi it is reachable at its home IP address too.
+
+[`scripts/flash-waveshare.sh`](scripts/flash-waveshare.sh) finds the board by its USB
+serial number (its MAC), backs up the whole flash, erases it and flashes the build — the
+erase is required when coming from CrossPoint, whose partition table differs. To update
+only the app and keep Wi-Fi and keys, write `build/folloup_sticky.bin` at `0x20000`.
 
 If USB disappears or flashing cannot connect, hold BOOT while reconnecting USB,
 then release it. After flashing, reconnect normally if it remains in download mode.
@@ -122,3 +146,16 @@ then release it. After flashing, reconnect normally if it remains in download mo
 This fork includes a startup memory fix: the retained 48 KB display image lives
 in PSRAM, leaving internal RAM for Wi-Fi and task stacks. The live image and SPI
 DMA staging buffer remain in internal RAM.
+
+## Credits and license
+
+This firmware is GPL-3.0, like the project it derives from. It stands on the work of:
+
+- **[ALXV Labs — alxv2016/folloup-sticky](https://github.com/alxv2016/folloup-sticky)** (branch `folloup-waveshare`): the original Followup firmware, UI, drivers and Waveshare port. GPL-3.0.
+- **[alexkibler/folloup-sticky](https://github.com/alexkibler/folloup-sticky/tree/codex/waveshare-local-ai)** (branch `codex/waveshare-local-ai`): the configurable local-AI service this fork evolved from, and the startup memory fix.
+- **[ingmiguelfernando/folloup-waveshare](https://github.com/ingmiguelfernando/folloup-waveshare)**: UTF-8 text rendering with Latin-1 glyphs (commit `c1265af`, included with its original authorship).
+- **[renjith100/folloup-sticky](https://github.com/renjith100/folloup-sticky/tree/waveshare-fixes)** (branch `waveshare-fixes`): the diagnosis and approach for PSRAM worker stacks and software AES (`54f8022`, `73ca44d`), reimplemented here for the AI services of this fork.
+- **[mach1na/chroninkle](https://github.com/mach1na/chroninkle)**: the idea of partial-refresh navigation (`88022c8`) and its research notes on this panel's waveforms.
+- **[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)** and **[Free-Ink/freeink-sdk](https://github.com/Free-Ink/freeink-sdk)**: the refresh policy and the Waveshare 3.97 HALF-refresh sequence used as reference.
+- **[Forrest404/forrest-notes](https://github.com/Forrest404/forrest-notes)** (MIT): the idea and shape of the AI-cleaned Markdown note.
+- **[Waveshare](https://github.com/waveshareteam/ESP32-S3-ePaper-3.97)** and **[78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)**: board documentation and examples used to understand the hardware.

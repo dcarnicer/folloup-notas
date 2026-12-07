@@ -1,76 +1,61 @@
-# Local AI service
+# AI providers
 
-`components/local_ai_service` replaces the Gemini backend. The recording and summary
-services retain their asynchronous task/event lifecycle. Audio is sent directly to
-the configured transcription server; text prompts are sent directly to Ollama.
+`components/local_ai_service` talks directly to two OpenAI-compatible APIs, each with
+its own URL, model and API key:
+
+| Role | Request | Example |
+| --- | --- | --- |
+| Transcription | `POST <url>` multipart: `model`, `response_format=json`, optional `language`, `file=recording.wav` (16-bit mono PCM, streamed from PSRAM) → `{ "text": "..." }` | `https://api.groq.com/openai/v1/audio/transcriptions`, `whisper-large-v3-turbo`, `es` |
+| Text (notes and summaries) | `POST <base>/chat/completions` with an optional system message → `choices[0].message.content` | `https://api.deeprelay.ai/v1`, any `/chat/completions` provider (Groq, OpenAI, OpenRouter, Ollama's OpenAI endpoint…) |
+
+The transcription URL must end in `/v1/audio/transcriptions`; the LLM URL is the base
+without `/chat/completions`.
 
 ## Setup
 
-Connect the ESP32 to the same LAN as the servers using the device setup portal.
-Under **Local AI**, configure:
+Join the device's `Followup-XXXXXX` network (or open its home IP while Settings → Access
+Point is on) and fill the **AI (OpenAI-compatible)** card:
 
-| Setting | Example |
-| --- | --- |
-| Transcription endpoint | `https://your-diction-host/v1/audio/transcriptions` |
-| Transcription model | `parakeet-v3` |
-| Pairing token | A token from `docker exec diction-gateway gateway auth` |
-| Ollama server | `https://your-diction-host/ollama` |
-| Ollama model | `llama3.1:8b-instruct-q4_K_M` |
+| Field | NVS key (`local_ai`) | Build default (Kconfig) |
+| --- | --- | --- |
+| Transcription endpoint | `stt_url` | `FOLLOWUP_TRANSCRIPTION_URL` |
+| Transcription model | `stt_model` | `FOLLOWUP_TRANSCRIPTION_MODEL` |
+| Language (ISO 639-1, blank = auto) | `stt_lang` | `FOLLOWUP_TRANSCRIPTION_LANGUAGE` |
+| Transcription API key | `stt_key` | `FOLLOWUP_TRANSCRIPTION_API_KEY` |
+| LLM base URL | `llm_url` | `FOLLOWUP_LLM_URL` |
+| LLM model | `llm_model` | `FOLLOWUP_LLM_MODEL` |
+| LLM API key | `llm_key` | `FOLLOWUP_LLM_API_KEY` |
 
-For roaming, use public HTTPS addresses. This deployment proxies only Ollama
-`/api/tags` and `/api/generate` through Diction at `/ollama`, validates the Diction
-pairing token before forwarding, and does not expose Ollama administration. The
-firmware reuses the pairing token only when both URLs have the same origin.
-A direct LAN Ollama address still works without forwarding the Diction token.
-The selected model must already be installed. mDNS queries support `.local` names. A compatible
-Whisper server can be used by changing the transcription URL/model and clearing the
-Diction token if that server requires no authentication.
+Keys are write-only: the portal never returns them. A blank key field keeps the saved
+key; **Clear keys** removes both. NVS values override build defaults. Keep keys out of
+`sdkconfig.defaults`; put non-secret defaults in an untracked `sdkconfig.notas`
+(see `sdkconfig.notas.example`).
 
-An empty token field preserves the saved token; **Clear token** explicitly removes
-it. The portal never returns the token. NVS settings override build defaults,
-including an explicitly cleared token. Device-specific build values belong in the
-ignored `sdkconfig`, never in `sdkconfig.defaults`.
+`FOLLOWUP_LLM_SYSTEM_PROMPT` is sent as the system message for on-device summaries
+(for example, to get them in Spanish). The note prompt lives in `note_service`.
 
-## Server requests
+## Readiness
 
-- Transcription: `POST /v1/audio/transcriptions`, multipart fields `model`,
-  `response_format=json`, and `file=recording.wav`. WAV data is 16-bit mono PCM at
-  the recording's sample rate, streamed from the clip's PSRAM chunks through
-  bounded writes. The response is `{ "text": "..." }`.
-- Generation: Ollama `POST /api/generate` with `stream=false`, a configured model,
-  prompt, 8192-token context, and 1024-token output allowance. The response's
-  `response` field supplies the summary.
-- Readiness: transcription `GET /v1/models`; Diction also verifies the token with
-  `GET /v1/auth/key`. Ollama `GET /api/tags` verifies the installed model.
+When Wi-Fi connects (or on **Check servers** / `ai-check`), the device calls
+`GET <transcription base>/v1/models` with the transcription key and
+`GET <llm base>/models` with the LLM key. A provider that answers but does not list the
+configured model is still considered ready.
 
-HTTPS uses ESP-IDF's certificate bundle and PSRAM-backed TLS allocations. The initial
-server check waits up to 15 seconds for SNTP on a cold boot, and rejects HTTPS
-requests until the clock is set. Certificate verification remains enabled. Redirects are disabled so bearer tokens
-are not forwarded to another endpoint. Responses are limited to 64 KiB. Requests
-have a 180-second timeout to allow cold local model loads; readiness probes use
-15 seconds per request. Only one readiness worker runs at a time, including across
-Wi-Fi reconnects or settings changes. Audio and text readiness are independent.
+HTTPS uses ESP-IDF's full certificate bundle; requests wait for SNTP on a cold boot.
+Redirects are disabled so keys are never forwarded. Responses are capped at 64 KiB and
+requests time out after 180 s.
 
-Summary input uses UTF-8 byte length as a conservative token upper bound, with
-6000-token input/rollup and 4000-token chunk budgets to fit the local context.
+## Memory
 
-## Device portal API
+With Wi-Fi up, internal RAM has no free 8 KB block left, so the transcription, summary,
+readiness, notes and re-transcribe workers are created with PSRAM stacks
+(`xTaskCreatePinnedToCoreWithCaps`), and mbedTLS uses software AES
+(`CONFIG_MBEDTLS_HARDWARE_AES` off). None of these tasks writes to flash. The approach
+comes from renjith100/folloup-sticky (`54f8022`, `73ca44d`).
 
-- `GET /api/settings/ai`: settings and readiness, with token presence only.
-- `POST /api/settings/ai`: update any of `transcription_url`,
-  `transcription_model`, `api_key`, `ollama_url`, `model_name`.
-- `GET /api/runtime/ai`: readiness and the last server error.
-- `POST /api/settings/ai/check`: start a server readiness check.
+## USB console
 
-## USB diagnostics
-
-The USB Serial/JTAG console provides `help`, `status`, `ai-check`, `ai-test`,
-`capture-test`, `wifi-join`, `sd-format` and `log`. `ai-test` sends a short Ollama
-prompt. `capture-test` records five seconds, saves the clip, transcribes it and
-saves its transcript in the archive. It should be run only when no user recording
-is active. `sd-format ERASE` and Settings → Format SD erase the SD card. In this ESP-IDF
-5.5.4 build, FatFs uses physical-drive auto partition mapping, so formatting
-creates a new full-card FAT32 partition, replacing any previous partition layout.
-Recordings, transcripts, summaries and other SD files are lost; firmware and
-Wi-Fi/AI settings in internal flash remain intact. Entering USB mass-storage mode temporarily disconnects
-the serial console because both modes share the board's USB connection.
+`help`, `status` (Wi-Fi, SD, AI readiness, internal and PSRAM heap), `ai-check`,
+`ai-test` (short LLM request), `capture-test`, `wifi-join "SSID" "password"`,
+`notas [todas]`, `sd-format ERASE`, `log TAG LEVEL`. Opening the USB console resets the
+board.
