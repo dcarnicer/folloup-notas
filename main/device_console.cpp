@@ -8,6 +8,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "hal/usb_serial_jtag_ll.h"
 #include "local_ai_service.h"
 #include "note_service.h"
 #include "recording_service.h"
@@ -130,6 +131,12 @@ esp_err_t Init()
     config.prompt = "folloup> ";
     config.max_cmdline_length = 256;
     config.task_stack_size = 16384;
+    // A software reset keeps the USB Serial/JTAG peripheral's interrupt enables. Arduino's HWCDC
+    // (used by bmorcelli/Launcher, which may have run just before this app) enables more of them than
+    // ESP-IDF's handler clears, bus reset among them: with USB plugged in, that interrupt then fires
+    // forever and the interrupt watchdog resets the board in a loop. Start from a clean state.
+    usb_serial_jtag_ll_disable_intr_mask(USB_SERIAL_JTAG_LL_INTR_MASK);
+    usb_serial_jtag_ll_clr_intsts_mask(USB_SERIAL_JTAG_LL_INTR_MASK);
     const esp_console_dev_usb_serial_jtag_config_t hardware = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
     esp_err_t err = esp_console_new_repl_usb_serial_jtag(&hardware, &config, &repl);
     if (err != ESP_OK) return err;
