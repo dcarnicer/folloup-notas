@@ -134,10 +134,11 @@ export interface ModuleRoutes {
 export interface LocalAiModuleSettings {
   transcription_url: string;
   transcription_model: string;
-  ollama_url: string;
-  model_name: string;
-  has_key?: boolean;
-  last4?: string;
+  transcription_language: string;
+  llm_url: string;
+  llm_model: string;
+  has_transcription_key?: boolean;
+  has_llm_key?: boolean;
 }
 
 export interface OpenAiModuleSettings {

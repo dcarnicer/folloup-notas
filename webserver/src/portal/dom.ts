@@ -29,10 +29,12 @@ export interface PortalDom {
   // LocalAi API key
   transcriptionUrlInput: ValidatableField;
   transcriptionModelInput: ValidatableField;
-  ollamaUrlInput: ValidatableField;
-  ollamaModelInput: ValidatableField;
+  transcriptionLanguageInput: ValidatableField;
+  llmUrlInput: ValidatableField;
+  llmModelInput: ValidatableField;
+  llmKeyInput: ValidatableField & { readOnly: boolean };
   localAiCard: CardField;
-  localAiApiKeyInput: ValidatableField & { readOnly: boolean };
+  transcriptionKeyInput: ValidatableField & { readOnly: boolean };
   localAiClearBtn: HTMLButtonElement;
   localAiSaveBtn: HTMLButtonElement;
   localAiTokenClearBtn: HTMLButtonElement;
@@ -60,11 +62,13 @@ export function createPortalDom(): PortalDom {
 
     transcriptionUrlInput: getRequiredElement<ValidatableField>('transcriptionUrlInput'),
     transcriptionModelInput: getRequiredElement<ValidatableField>('transcriptionModelInput'),
-    ollamaUrlInput: getRequiredElement<ValidatableField>('ollamaUrlInput'),
-    ollamaModelInput: getRequiredElement<ValidatableField>('ollamaModelInput'),
+    transcriptionLanguageInput: getRequiredElement<ValidatableField>('transcriptionLanguageInput'),
+    llmUrlInput: getRequiredElement<ValidatableField>('llmUrlInput'),
+    llmModelInput: getRequiredElement<ValidatableField>('llmModelInput'),
+    llmKeyInput: getRequiredElement<ValidatableField & { readOnly: boolean }>('llmKeyInput'),
     localAiCard: getRequiredElement<CardField>('localAiCard'),
-    localAiApiKeyInput: getRequiredElement<ValidatableField & { readOnly: boolean }>(
-      'localAiApiKeyInput'
+    transcriptionKeyInput: getRequiredElement<ValidatableField & { readOnly: boolean }>(
+      'transcriptionKeyInput'
     ),
     localAiClearBtn: getRequiredElement<HTMLButtonElement>('localAiClearBtn'),
     localAiTokenClearBtn: getRequiredElement<HTMLButtonElement>('localAiTokenClearBtn'),

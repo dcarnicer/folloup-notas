@@ -47,8 +47,8 @@ CONFIG_FOLLOWUP_DEFAULT_TIMEZONE_NAME="North_America_Eastern"
 CONFIG_FOLLOWUP_TRANSCRIPTION_URL=""
 CONFIG_FOLLOWUP_TRANSCRIPTION_MODEL="parakeet-v3"
 CONFIG_FOLLOWUP_TRANSCRIPTION_API_KEY=""
-CONFIG_FOLLOWUP_OLLAMA_URL=""
-CONFIG_FOLLOWUP_OLLAMA_MODEL="llama3.1:8b-instruct-q4_K_M"
+CONFIG_FOLLOWUP_LLM_URL=""
+CONFIG_FOLLOWUP_LLM_MODEL=""
 
 # SD card (SDMMC) long-filename support.
 CONFIG_FATFS_LFN_NONE=n
@@ -61,3 +61,11 @@ CONFIG_LWIP_DNS_SUPPORT_MDNS_QUERIES=y
 
 # TLS buffers use PSRAM, leaving internal RAM for DMA and task stacks.
 CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+
+# notas-voz (as in renjith100/folloup-sticky 73ca44d): internal RAM is too tight for the
+# hardware AES engine's buffers at runtime.
+# CONFIG_MBEDTLS_HARDWARE_AES is not set
+
+# Accented note file names on the SD card (FatFs long names in UTF-8).
+# CONFIG_FATFS_API_ENCODING_ANSI_OEM is not set
+CONFIG_FATFS_API_ENCODING_UTF_8=y

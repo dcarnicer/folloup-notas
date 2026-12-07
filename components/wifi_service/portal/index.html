@@ -67,13 +67,15 @@
           </ui-button>
         </ui-bottom-sheet>
 
-        <ui-card id="localAiCard" title="Local AI">
-          <ui-input id="transcriptionUrlInput" label="Transcription endpoint" placeholder="https://server/v1/audio/transcriptions" autocomplete="off"></ui-input>
-          <ui-input id="transcriptionModelInput" label="Transcription model" placeholder="parakeet-v3" autocomplete="off"></ui-input>
-          <ui-input id="localAiApiKeyInput" label="Diction pairing token (optional for other servers)" placeholder="Leave blank to keep the saved token" autocomplete="off" type="password"></ui-input>
-          <ui-input id="ollamaUrlInput" label="Ollama server" placeholder="http://your-mac.local:11434" autocomplete="off"></ui-input>
-          <ui-input id="ollamaModelInput" label="Ollama model" placeholder="llama3.1:8b-instruct-q4_K_M" autocomplete="off"></ui-input>
-          <ui-button slot="footer" id="localAiTokenClearBtn" variant="secondary">Clear token</ui-button>
+        <ui-card id="localAiCard" title="AI (OpenAI-compatible)">
+          <ui-input id="transcriptionUrlInput" label="Transcription endpoint" placeholder="https://api.groq.com/openai/v1/audio/transcriptions" autocomplete="off"></ui-input>
+          <ui-input id="transcriptionModelInput" label="Transcription model" placeholder="whisper-large-v3-turbo" autocomplete="off"></ui-input>
+          <ui-input id="transcriptionLanguageInput" label="Language (es, en… blank to auto-detect)" placeholder="es" autocomplete="off"></ui-input>
+          <ui-input id="transcriptionKeyInput" label="Transcription API key" placeholder="Leave blank to keep the saved key" autocomplete="off" type="password"></ui-input>
+          <ui-input id="llmUrlInput" label="LLM base URL (without /chat/completions)" placeholder="https://api.deeprelay.ai/v1" autocomplete="off"></ui-input>
+          <ui-input id="llmModelInput" label="LLM model" placeholder="deeprelay/deepseek-v4.1-flash" autocomplete="off"></ui-input>
+          <ui-input id="llmKeyInput" label="LLM API key" placeholder="Leave blank to keep the saved key" autocomplete="off" type="password"></ui-input>
+          <ui-button slot="footer" id="localAiTokenClearBtn" variant="secondary">Clear keys</ui-button>
           <ui-button slot="footer" id="localAiClearBtn" variant="secondary">Check servers</ui-button>
           <ui-button slot="footer" id="localAiSaveBtn" variant="primary">Save</ui-button>
         </ui-card>

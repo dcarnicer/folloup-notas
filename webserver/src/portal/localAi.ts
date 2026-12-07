@@ -14,17 +14,21 @@ export function createLocalAiController(deps: {
     if (!settings) return;
     dom.transcriptionUrlInput.value = settings.transcription_url;
     dom.transcriptionModelInput.value = settings.transcription_model;
-    dom.ollamaUrlInput.value = settings.ollama_url;
-    dom.ollamaModelInput.value = settings.model_name;
-    dom.localAiApiKeyInput.value = '';
-    dom.localAiApiKeyInput.setAttribute('placeholder', settings.has_key
-      ? 'Token saved; leave blank to keep it' : 'Enter Diction pairing token');
+    dom.transcriptionLanguageInput.value = settings.transcription_language ?? '';
+    dom.llmUrlInput.value = settings.llm_url;
+    dom.llmModelInput.value = settings.llm_model;
+    dom.transcriptionKeyInput.value = '';
+    dom.transcriptionKeyInput.setAttribute('placeholder', settings.has_transcription_key
+      ? 'Key saved; leave blank to keep it' : 'Enter the transcription API key (e.g. Groq)');
+    dom.llmKeyInput.value = '';
+    dom.llmKeyInput.setAttribute('placeholder', settings.has_llm_key
+      ? 'Key saved; leave blank to keep it' : 'Enter the LLM API key');
   }
 
   async function checkServers() {
     busy = true;
     deps.updateUi();
-    deps.notify('Checking local servers…', 'info');
+    deps.notify('Checking AI providers…', 'info');
     try {
       await deps.fetchJson('/api/settings/ai/check', { method: 'POST' });
       for (let attempt = 0; attempt < 100; attempt++) {
@@ -52,17 +56,20 @@ export function createLocalAiController(deps: {
       const settings: Record<string, string> = {
         transcription_url: dom.transcriptionUrlInput.value.trim(),
         transcription_model: dom.transcriptionModelInput.value.trim(),
-        ollama_url: dom.ollamaUrlInput.value.trim(),
-        model_name: dom.ollamaModelInput.value.trim(),
+        transcription_language: dom.transcriptionLanguageInput.value.trim().toLowerCase(),
+        llm_url: dom.llmUrlInput.value.trim(),
+        llm_model: dom.llmModelInput.value.trim(),
       };
-      const key = dom.localAiApiKeyInput.value.trim();
-      if (key) settings.api_key = key;
+      const transcriptionKey = dom.transcriptionKeyInput.value.trim();
+      if (transcriptionKey) settings.transcription_key = transcriptionKey;
+      const llmKey = dom.llmKeyInput.value.trim();
+      if (llmKey) settings.llm_key = llmKey;
       const data = await deps.fetchJson('/api/settings/ai', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(settings),
       });
       applySettings(data.settings);
-      deps.notify('Local AI settings saved.', 'success');
+      deps.notify('AI settings saved.', 'success');
     } catch (error) {
       deps.notify(error instanceof Error ? error.message : 'Could not save settings.', 'error');
     } finally {
@@ -77,12 +84,12 @@ export function createLocalAiController(deps: {
     try {
       const data = await deps.fetchJson('/api/settings/ai', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ api_key: '' }),
+        body: JSON.stringify({ transcription_key: '', llm_key: '' }),
       });
       applySettings(data.settings);
-      deps.notify('Pairing token cleared.', 'success');
+      deps.notify('API keys cleared.', 'success');
     } catch (error) {
-      deps.notify(error instanceof Error ? error.message : 'Could not clear token.', 'error');
+      deps.notify(error instanceof Error ? error.message : 'Could not clear the keys.', 'error');
     } finally {
       busy = false;
       deps.updateUi();

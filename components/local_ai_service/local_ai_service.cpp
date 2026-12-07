@@ -18,6 +18,8 @@
 #include "followup_task_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/idf_additions.h"
+#include "esp_heap_caps.h"
 #include "nvs.h"
 #include "recording_service.h"
 #include "sdkconfig.h"
@@ -55,12 +57,16 @@ std::string Trim(std::string value)
     return value;
 }
 
+// notas-voz: transcription and text generation talk to OpenAI-compatible APIs directly
+// (for example Groq Whisper and any chat-completions provider), each with its own key.
 struct Settings {
     std::string transcription_url = CONFIG_FOLLOWUP_TRANSCRIPTION_URL;
     std::string transcription_model = CONFIG_FOLLOWUP_TRANSCRIPTION_MODEL;
-    std::string api_key = CONFIG_FOLLOWUP_TRANSCRIPTION_API_KEY;
-    std::string ollama_url = CONFIG_FOLLOWUP_OLLAMA_URL;
-    std::string model = CONFIG_FOLLOWUP_OLLAMA_MODEL;
+    std::string transcription_key = CONFIG_FOLLOWUP_TRANSCRIPTION_API_KEY;
+    std::string transcription_language = CONFIG_FOLLOWUP_TRANSCRIPTION_LANGUAGE;
+    std::string llm_url = CONFIG_FOLLOWUP_LLM_URL;
+    std::string llm_model = CONFIG_FOLLOWUP_LLM_MODEL;
+    std::string llm_key = CONFIG_FOLLOWUP_LLM_API_KEY;
 };
 std::mutex s_mutex;
 Settings s_settings;
@@ -88,17 +94,19 @@ Settings SettingsCopy()
 bool Configured(const Settings& settings)
 {
     return !settings.transcription_url.empty() && !settings.transcription_model.empty() &&
-           !settings.ollama_url.empty() && !settings.model.empty();
+           !settings.llm_url.empty() && !settings.llm_model.empty();
 }
 Snapshot SnapshotLocked()
 {
     Snapshot snapshot;
     snapshot.settings.configured = Configured(s_settings);
-    snapshot.settings.has_stored_api_key = !s_settings.api_key.empty();
+    snapshot.settings.has_transcription_key = !s_settings.transcription_key.empty();
+    snapshot.settings.has_llm_key = !s_settings.llm_key.empty();
     snapshot.settings.transcription_url = s_settings.transcription_url;
     snapshot.settings.transcription_model = s_settings.transcription_model;
-    snapshot.settings.ollama_url = s_settings.ollama_url;
-    snapshot.settings.model_name = s_settings.model;
+    snapshot.settings.transcription_language = s_settings.transcription_language;
+    snapshot.settings.llm_url = s_settings.llm_url;
+    snapshot.settings.llm_model = s_settings.llm_model;
     snapshot.runtime = s_runtime;
     return snapshot;
 }
@@ -198,19 +206,6 @@ std::string AudioBase(const Settings& settings)
     return offset == std::string::npos || offset + std::strlen(suffix) != settings.transcription_url.size()
         ? std::string{} : settings.transcription_url.substr(0, offset);
 }
-std::string Origin(const std::string& url)
-{
-    const size_t scheme = url.find("://");
-    if (scheme == std::string::npos) return {};
-    return url.substr(0, url.find('/', scheme + 3));
-}
-std::string OllamaToken(const Settings& settings)
-{
-    // The public Diction gateway authenticates both services with one pairing
-    // token. Never forward that token to an Ollama server on another origin.
-    return Origin(settings.transcription_url) == Origin(settings.ollama_url)
-        ? settings.api_key : std::string{};
-}
 bool HasModel(cJSON* root, const char* array_name, const char* key, const std::string& model)
 {
     cJSON* item = nullptr;
@@ -225,26 +220,22 @@ void RunProbe(const ProbeContext& context)
 {
     const auto& settings = context.settings;
     if (settings.transcription_url.rfind("https://", 0) == 0 ||
-        settings.ollama_url.rfind("https://", 0) == 0) {
+        settings.llm_url.rfind("https://", 0) == 0) {
         // Wi-Fi starts the SNTP worker at the same time as this probe. Allow
         // certificate time validation to use its result on a cold boot.
         for (int attempt = 0; attempt < 150 && std::time(nullptr) < 1704067200; ++attempt)
             vTaskDelay(pdMS_TO_TICKS(100));
     }
     const std::string base = AudioBase(settings);
-    HttpResponse audio = Request(base + "/v1/models", settings.api_key, nullptr, 15000);
+    const HttpResponse audio = Request(base + "/v1/models", settings.transcription_key, nullptr, 15000);
     auto audio_json = Parse(audio.body);
-    bool audio_ready = audio.ok() && cJSON_IsObject(audio_json.get());
-    // Diction's public model list does not authenticate the pairing token. Verify it
-    // on its dedicated route. A generic Whisper server has no pairing capability.
-    auto* capabilities = cJSON_GetObjectItemCaseSensitive(audio_json.get(), "capabilities");
-    if (audio_ready && cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(capabilities, "pairing"))) {
-        audio = Request(base + "/v1/auth/key", settings.api_key, nullptr, 15000);
-        audio_ready = audio.ok();
-    }
-    const HttpResponse text = Request(settings.ollama_url + "/api/tags", OllamaToken(settings), nullptr, 15000);
+    const bool audio_ready = audio.ok() && cJSON_IsObject(audio_json.get());
+    // OpenAI-compatible model list. A provider that answers but does not list the model is
+    // still usable (some only list a subset), so only the HTTP result decides readiness.
+    const HttpResponse text = Request(settings.llm_url + "/models", settings.llm_key, nullptr, 15000);
     auto text_json = Parse(text.body);
-    const bool text_ready = text.ok() && HasModel(text_json.get(), "models", "name", settings.model);
+    const bool text_ready = text.ok() && cJSON_IsObject(text_json.get());
+    const bool model_listed = text_ready && HasModel(text_json.get(), "data", "id", settings.llm_model);
     bool stale = false;
     {
         std::lock_guard<std::mutex> lock(s_mutex);
@@ -256,11 +247,12 @@ void RunProbe(const ProbeContext& context)
             s_runtime.text_ready = text_ready;
             s_runtime.ready = audio_ready && text_ready;
             s_runtime.last_http_status = !audio_ready ? audio.status : text.status;
-            s_runtime.last_status_message = s_runtime.ready ? "Transcription and Ollama ready" :
-                audio_ready ? "Transcription ready; check Ollama" : "Check transcription server";
+            s_runtime.last_status_message = s_runtime.ready
+                ? (model_listed ? "Transcription and LLM ready" : "Ready; LLM model not in provider list")
+                : audio_ready ? "Transcription ready; check LLM" : "Check transcription server";
             s_runtime.last_error_code = s_runtime.ready ? "" : "server_not_ready";
             s_runtime.last_error_message = !audio_ready ? ErrorMessage(audio) :
-                !text.ok() ? ErrorMessage(text) : !text_ready ? "Ollama model is not installed" : "";
+                !text_ready ? ErrorMessage(text) : "";
         }
     }
     ESP_LOGI(kTag, "Server check: transcription=%d text=%d", audio_ready, text_ready);
@@ -273,7 +265,7 @@ void ProbeTask(void* arg)
         std::unique_ptr<ProbeContext> context(static_cast<ProbeContext*>(arg));
         RunProbe(*context);
     }
-    vTaskDelete(nullptr);
+    vTaskDeleteWithCaps(nullptr);
 }
 
 bool WriteAll(esp_http_client_handle_t client, const void* bytes, size_t length)
@@ -316,11 +308,13 @@ esp_err_t SendSnapshot(httpd_req_t* request, const char* message)
     cJSON_AddStringToObject(root.get(), "message", message);
     auto* settings = cJSON_AddObjectToObject(root.get(), "settings");
     cJSON_AddBoolToObject(settings, "configured", snapshot.settings.configured);
-    cJSON_AddBoolToObject(settings, "has_key", snapshot.settings.has_stored_api_key);
+    cJSON_AddBoolToObject(settings, "has_transcription_key", snapshot.settings.has_transcription_key);
+    cJSON_AddBoolToObject(settings, "has_llm_key", snapshot.settings.has_llm_key);
     cJSON_AddStringToObject(settings, "transcription_url", snapshot.settings.transcription_url.c_str());
     cJSON_AddStringToObject(settings, "transcription_model", snapshot.settings.transcription_model.c_str());
-    cJSON_AddStringToObject(settings, "ollama_url", snapshot.settings.ollama_url.c_str());
-    cJSON_AddStringToObject(settings, "model_name", snapshot.settings.model_name.c_str());
+    cJSON_AddStringToObject(settings, "transcription_language", snapshot.settings.transcription_language.c_str());
+    cJSON_AddStringToObject(settings, "llm_url", snapshot.settings.llm_url.c_str());
+    cJSON_AddStringToObject(settings, "llm_model", snapshot.settings.llm_model.c_str());
     auto* runtime = cJSON_AddObjectToObject(root.get(), "runtime");
     cJSON_AddBoolToObject(runtime, "ready", snapshot.runtime.ready);
     cJSON_AddBoolToObject(runtime, "transcription_ready", snapshot.runtime.transcription_ready);
@@ -377,9 +371,11 @@ esp_err_t HandleSettings(httpd_req_t* request)
         const Entry entries[] = {
             {"transcription_url", "stt_url", &next.transcription_url},
             {"transcription_model", "stt_model", &next.transcription_model},
-            {"api_key", "api_key", &next.api_key},
-            {"ollama_url", "ollama_url", &next.ollama_url},
-            {"model_name", "model", &next.model},
+            {"transcription_key", "stt_key", &next.transcription_key},
+            {"transcription_language", "stt_lang", &next.transcription_language},
+            {"llm_url", "llm_url", &next.llm_url},
+            {"llm_model", "llm_model", &next.llm_model},
+            {"llm_key", "llm_key", &next.llm_key},
         };
         for (const auto& entry : entries) {
             auto* item = cJSON_GetObjectItemCaseSensitive(root.get(), entry.json);
@@ -388,12 +384,16 @@ esp_err_t HandleSettings(httpd_req_t* request)
                 return SettingsError(request, HTTPD_400, "Settings must be strings");
             *entry.value = Trim(item->valuestring);
         }
-        while (!next.ollama_url.empty() && next.ollama_url.back() == '/') next.ollama_url.pop_back();
+        while (!next.llm_url.empty() && next.llm_url.back() == '/') next.llm_url.pop_back();
+        const bool language_ok = next.transcription_language.size() <= 8 &&
+            std::all_of(next.transcription_language.begin(), next.transcription_language.end(),
+                        [](unsigned char c) { return std::islower(c) || c == '-'; });
         if (!ValidUrl(next.transcription_url) || AudioBase(next).empty() ||
-            !ValidUrl(next.ollama_url) || !SafeField(next.api_key, 512) ||
+            !ValidUrl(next.llm_url) || !SafeField(next.transcription_key, 512) ||
+            !SafeField(next.llm_key, 512) || !language_ok ||
             !SafeField(next.transcription_model, 128) || next.transcription_model.empty() ||
-            !SafeField(next.model, 128) || next.model.empty())
-            return SettingsError(request, HTTPD_400, "Check server URLs and model names");
+            !SafeField(next.llm_model, 128) || next.llm_model.empty())
+            return SettingsError(request, HTTPD_400, "Check URLs, model names and language");
         nvs_handle_t handle = 0;
         esp_err_t err = nvs_open(kNamespace, NVS_READWRITE, &handle);
         if (err == ESP_OK) {
@@ -431,9 +431,11 @@ esp_err_t Init()
         if (nvs_open(kNamespace, NVS_READONLY, &handle) == ESP_OK) {
             s_settings.transcription_url = ReadNvs(handle, "stt_url", s_settings.transcription_url);
             s_settings.transcription_model = ReadNvs(handle, "stt_model", s_settings.transcription_model);
-            s_settings.api_key = ReadNvs(handle, "api_key", s_settings.api_key);
-            s_settings.ollama_url = ReadNvs(handle, "ollama_url", s_settings.ollama_url);
-            s_settings.model = ReadNvs(handle, "model", s_settings.model);
+            s_settings.transcription_key = ReadNvs(handle, "stt_key", s_settings.transcription_key);
+            s_settings.transcription_language = ReadNvs(handle, "stt_lang", s_settings.transcription_language);
+            s_settings.llm_url = ReadNvs(handle, "llm_url", s_settings.llm_url);
+            s_settings.llm_model = ReadNvs(handle, "llm_model", s_settings.llm_model);
+            s_settings.llm_key = ReadNvs(handle, "llm_key", s_settings.llm_key);
             nvs_close(handle);
         }
         s_runtime.initialized = true;
@@ -465,8 +467,11 @@ bool BeginAuthentication()
         s_runtime.request_in_flight = true;
         s_runtime.last_status_message = "Checking local servers";
     }
-    const auto created = xTaskCreatePinnedToCore(ProbeTask, "local_ai_check", 8192, context,
-        followup_task_config::kPriorityLocalAi, nullptr, followup_task_config::kSystemCore);
+    // notas-voz (as in renjith100/folloup-sticky 54f8022): internal RAM has no 8 KB block once
+    // Wi-Fi is up, so this task's stack lives in PSRAM. It never writes to flash.
+    const auto created = xTaskCreatePinnedToCoreWithCaps(ProbeTask, "local_ai_check", 8192, context,
+        followup_task_config::kPriorityLocalAi, nullptr, followup_task_config::kSystemCore,
+        MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (created != pdPASS) {
         delete context;
         std::lock_guard<std::mutex> lock(s_mutex);
@@ -495,36 +500,54 @@ void SetNetworkState(bool connected, bool)
     Notify();
 }
 
-TextResult GenerateText(const std::string& prompt)
+TextResult Chat(const std::string& system, const std::string& user, int max_tokens, float temperature)
 {
     TextResult result;
-    if (prompt.empty()) {
+    if (user.empty()) {
         result.error_code = "empty_prompt";
         result.error_message = "Prompt is empty";
         return result;
     }
     const Settings settings = SettingsCopy();
+    if (settings.llm_url.empty() || settings.llm_model.empty()) {
+        result.error_code = "not_configured";
+        result.error_message = "LLM is not configured";
+        return result;
+    }
     Json root(cJSON_CreateObject(), cJSON_Delete);
-    cJSON_AddStringToObject(root.get(), "model", settings.model.c_str());
-    cJSON_AddStringToObject(root.get(), "prompt", prompt.c_str());
-    cJSON_AddBoolToObject(root.get(), "stream", false);
-    auto* options = cJSON_AddObjectToObject(root.get(), "options");
-    cJSON_AddNumberToObject(options, "num_ctx", 8192);
-    cJSON_AddNumberToObject(options, "num_predict", 1024);
-    cJSON_AddNumberToObject(options, "temperature", 0.2);
+    cJSON_AddStringToObject(root.get(), "model", settings.llm_model.c_str());
+    auto* messages = cJSON_AddArrayToObject(root.get(), "messages");
+    const auto add_message = [&](const char* role, const std::string& content) {
+        auto* message = cJSON_CreateObject();
+        cJSON_AddStringToObject(message, "role", role);
+        cJSON_AddStringToObject(message, "content", content.c_str());
+        cJSON_AddItemToArray(messages, message);
+    };
+    if (!system.empty()) add_message("system", system);
+    add_message("user", user);
+    cJSON_AddNumberToObject(root.get(), "max_tokens", max_tokens);
+    cJSON_AddNumberToObject(root.get(), "temperature", temperature);
     const std::string body = Encode(root.get());
-    const HttpResponse http = Request(settings.ollama_url + "/api/generate", OllamaToken(settings), &body);
+    const HttpResponse http = Request(settings.llm_url + "/chat/completions", settings.llm_key, &body);
     result.http_status = http.status;
     auto response = Parse(http.body);
-    if (http.ok()) result.text = Trim(Field(response.get(), "response"));
+    if (http.ok()) {
+        auto* choices = cJSON_GetObjectItemCaseSensitive(response.get(), "choices");
+        auto* first = cJSON_IsArray(choices) ? cJSON_GetArrayItem(choices, 0) : nullptr;
+        auto* message = cJSON_GetObjectItemCaseSensitive(first, "message");
+        result.text = Trim(Field(message, "content"));
+    }
     result.success = http.ok() && !result.text.empty();
     if (!result.success) {
-        result.error_code = http.ok() ? "empty_response" : "ollama_error";
-        result.error_message = http.ok() ? "Ollama returned no text" : ErrorMessage(http);
+        result.error_code = http.ok() ? "empty_response" : "llm_error";
+        result.error_message = http.ok() ? "LLM returned no text" : ErrorMessage(http);
     }
     return result;
 }
-
+TextResult GenerateText(const std::string& prompt)
+{
+    return Chat(CONFIG_FOLLOWUP_LLM_SYSTEM_PROMPT, prompt, 1024, 0.2f);
+}
 TranscriptionResult Transcribe(const recording_service::RecordedClip& clip)
 {
     TranscriptionResult result;
@@ -537,10 +560,14 @@ TranscriptionResult Transcribe(const recording_service::RecordedClip& clip)
         return result;
     }
     const Settings settings = SettingsCopy();
-    const std::string prefix = std::string("--") + kBoundary +
-        "\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n" + settings.transcription_model +
-        "\r\n--" + kBoundary + "\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\njson" +
-        "\r\n--" + kBoundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.wav\"" +
+    const auto field = [](const char* name, const std::string& value) {
+        return std::string("--") + kBoundary + "\r\nContent-Disposition: form-data; name=\"" + name +
+               "\"\r\n\r\n" + value + "\r\n";
+    };
+    std::string prefix = field("model", settings.transcription_model) + field("response_format", "json");
+    if (!settings.transcription_language.empty()) prefix += field("language", settings.transcription_language);
+    prefix += std::string("--") + kBoundary +
+        "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"recording.wav\"" +
         "\r\nContent-Type: audio/wav\r\n\r\n";
     const std::string suffix = std::string("\r\n--") + kBoundary + "--\r\n";
     const size_t length = prefix.size() + result.wav_bytes + suffix.size();
@@ -550,7 +577,7 @@ TranscriptionResult Transcribe(const recording_service::RecordedClip& clip)
         return result;
     }
     HttpResponse http;
-    auto client = NewClient(settings.transcription_url, settings.api_key, &http);
+    auto client = NewClient(settings.transcription_url, settings.transcription_key, &http);
     if (client) {
         esp_http_client_set_user_data(client.get(), nullptr);
         esp_http_client_set_method(client.get(), HTTP_METHOD_POST);

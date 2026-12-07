@@ -76,7 +76,8 @@ export function updatePortalUiState(deps: UpdatePortalUiStateDeps) {
 
   const busy = controllers.localAiController.isBusy();
   for (const field of [dom.transcriptionUrlInput, dom.transcriptionModelInput,
-    dom.localAiApiKeyInput, dom.ollamaUrlInput, dom.ollamaModelInput]) {
+    dom.transcriptionLanguageInput, dom.transcriptionKeyInput, dom.llmUrlInput, dom.llmModelInput,
+    dom.llmKeyInput]) {
     field.disabled = busy;
   }
   dom.localAiSaveBtn.disabled = busy;

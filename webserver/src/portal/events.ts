@@ -88,7 +88,8 @@ export function bindPortalEvents(deps: BindPortalEventsDeps) {
   dom.localAiClearBtn.addEventListener('click', () => {
     runWithButtonFocus(dom.localAiClearBtn, () => controllers.localAiController.checkServers());
   });
-  dom.localAiApiKeyInput.addEventListener('input', helpers.updateUi);
+  dom.transcriptionKeyInput.addEventListener('input', helpers.updateUi);
+  dom.llmKeyInput.addEventListener('input', helpers.updateUi);
   dom.localAiTokenClearBtn.addEventListener('click', () => {
     runWithButtonFocus(dom.localAiTokenClearBtn, () => controllers.localAiController.clearToken());
   });

@@ -55,22 +55,74 @@ menu "Folloup Settings"
     config FOLLOWUP_TRANSCRIPTION_URL
         string "Transcription endpoint (OpenAI-compatible)"
         default ""
+        help
+            Full URL ending in /v1/audio/transcriptions, for example
+            https://api.groq.com/openai/v1/audio/transcriptions.
 
     config FOLLOWUP_TRANSCRIPTION_MODEL
         string "Transcription model"
-        default "parakeet-v3"
+        default "whisper-large-v3-turbo"
 
     config FOLLOWUP_TRANSCRIPTION_API_KEY
-        string "Transcription bearer token"
+        string "Transcription API key"
         default ""
 
-    config FOLLOWUP_OLLAMA_URL
-        string "Ollama base URL"
+    config FOLLOWUP_TRANSCRIPTION_LANGUAGE
+        string "Transcription language (ISO 639-1, empty to auto-detect)"
         default ""
 
-    config FOLLOWUP_OLLAMA_MODEL
-        string "Ollama model"
-        default "llama3.1:8b-instruct-q4_K_M"
+    config FOLLOWUP_LLM_URL
+        string "LLM base URL (OpenAI-compatible, without /chat/completions)"
+        default ""
+        help
+            For example https://api.groq.com/openai/v1 or https://api.deeprelay.ai/v1.
+
+    config FOLLOWUP_LLM_MODEL
+        string "LLM model"
+        default ""
+
+    config FOLLOWUP_LLM_API_KEY
+        string "LLM API key"
+        default ""
+
+    config FOLLOWUP_LLM_SYSTEM_PROMPT
+        string "System prompt for on-device summaries"
+        default ""
+
+    config FOLLOWUP_FULL_REFRESH_EVERY
+        int "Full e-paper refresh on a menu change after N partial navigations (0 = original)"
+        range 0 100
+        default 10
+        help
+            Inside a screen (list <-> details, closing the keyboard or a picker) refreshes are
+            always partial and only counted. A full refresh happens on the next menu change once
+            N partial navigations have accumulated, like CrossPoint. 0 restores the original
+            behavior (every screen change and large-overlay dismiss is full).
+
+    config FOLLOWUP_CLEAN_REFRESH_FAST
+        bool "Clean the panel with the vendor fast waveform (CrossPoint-style half refresh)"
+        default y
+        help
+            Menu-change cleans, lock/unlock and the Wi-Fi list use 0x22=0xD7 with the forced
+            0x1A=0x6A temperature (~1.5 s, one flash) instead of the full 0xF7 waveform (~2.1 s,
+            several flashes), as CrossPoint does on this board. Boot, Settings > force refresh and
+            the panel's safety flush keep the full waveform.
+
+    config FOLLOWUP_WIFI_MIN_RSSI
+        int "Ignore Wi-Fi access points weaker than this (dBm)"
+        range -100 -40
+        default -80
+        help
+            With several access points on the same SSID, never join one this weak; the station
+            retries the strongest instead (a -86 dBm link made uploads crawl).
+
+    config FOLLOWUP_NOTES_ENABLED
+        bool "Write a Markdown note per transcript to the SD card"
+        default y
+
+    config FOLLOWUP_NOTES_DIR
+        string "SD folder for Markdown notes"
+        default "notas"
 
     config FOLLOWUP_AUTO_SLEEP_DISPLAY_SLEEP_TIMEOUT_SECONDS
         int "Display sleep timeout"

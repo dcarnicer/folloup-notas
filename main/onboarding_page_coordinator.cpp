@@ -33,7 +33,7 @@ constexpr std::array<Slide, 6> kSlides = {{
      "turn it on.",
      EmbeddedImageId::kSlide4},
     {"Summaries with Local AI",
-     "Connect Wi-Fi to use Parakeet for recordings and Ollama for summaries on your own server.",
+     "Connect Wi-Fi to transcribe recordings and write notes with your AI provider.",
      EmbeddedImageId::kSlide5},
     {"Notes, Todos & Follow-ups",
      "Recordings are grouped by day. Browse them as Notes, mark tasks as Todos, and pin anything as "

@@ -12,11 +12,13 @@ namespace local_ai_service {
 
 struct SettingsSnapshot {
     bool configured = false;
-    bool has_stored_api_key = false;
+    bool has_transcription_key = false;
+    bool has_llm_key = false;
     std::string transcription_url;
     std::string transcription_model;
-    std::string ollama_url;
-    std::string model_name;
+    std::string transcription_language;
+    std::string llm_url;
+    std::string llm_model;
 };
 
 struct RuntimeSnapshot {
@@ -59,6 +61,9 @@ struct TranscriptionResult {
 esp_err_t Init();
 void SetEventHandler(EventHandler handler, void* context);
 Snapshot GetSnapshot();
+// OpenAI-compatible chat completion (blocking; call from a worker task).
+TextResult Chat(const std::string& system, const std::string& user, int max_tokens, float temperature);
+// On-device summaries: Chat() with CONFIG_FOLLOWUP_LLM_SYSTEM_PROMPT.
 TextResult GenerateText(const std::string& prompt);
 TranscriptionResult Transcribe(const recording_service::RecordedClip& clip);
 void SetNetworkState(bool connected, bool access_point_mode);
