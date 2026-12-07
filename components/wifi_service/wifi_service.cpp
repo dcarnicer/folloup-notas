@@ -292,7 +292,12 @@ void ConfigureStationConfig(const Credentials& credentials, wifi_config_t* confi
             sizeof(config->sta.password));
     config->sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
     config->sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
-    config->sta.failure_retry_cnt = 0;
+    // notas-voz: with a mesh/multi-AP SSID the first WPA3-SAE auth to the strongest AP often times
+    // out (seen 1-3 times per boot). With 0 retries the station moved straight to the next AP, even
+    // one at -86 dBm, and uploads crawled at ~4 KB/s. Retry the best AP and ignore weak ones.
+    config->sta.failure_retry_cnt = 3;
+    config->sta.threshold.rssi = CONFIG_FOLLOWUP_WIFI_MIN_RSSI;
+    config->sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
     config->sta.pmf_cfg.capable = true;
     config->sta.pmf_cfg.required = false;
 }
