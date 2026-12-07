@@ -312,6 +312,11 @@ display_service::OverlayRefreshPolicy DetermineOverlayRefreshPolicy(
         (before.select_visible && !after.select_visible) ||
         (before.sticky_visible && !after.sticky_visible);
     if (large_overlay_dismissed) {
+        // notas-voz: no full refresh inside a screen; rebuild with the partial waveform and let
+        // the next menu change do the full refresh (display_service::MenuChangeRefreshMode).
+        if (display_service::FullRefreshOnlyOnMenuChange()) {
+            return display_service::OverlayRefreshPolicy::kRebuildUnderlay;
+        }
         return display_service::OverlayRefreshPolicy::kRebuildUnderlayFull;
     }
 
@@ -1238,7 +1243,9 @@ esp_err_t ShowStickyNotes(const std::vector<StickyNoteItem>& items)
 esp_err_t DismissStickyNotes()
 {
     display_service::OverlayRefreshPolicy refresh_policy =
-        display_service::OverlayRefreshPolicy::kRebuildUnderlayFull;
+        display_service::FullRefreshOnlyOnMenuChange()
+            ? display_service::OverlayRefreshPolicy::kRebuildUnderlay
+            : display_service::OverlayRefreshPolicy::kRebuildUnderlayFull;
     {
         std::lock_guard<std::mutex> lock(s_state_mutex);
         if (!s_initialized) {

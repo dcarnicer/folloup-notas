@@ -1,4 +1,5 @@
 #include "epaper_panel.h"
+#include "sdkconfig.h"
 
 #include <algorithm>
 #include <cstring>
@@ -14,7 +15,14 @@ constexpr const char* kTag = "Ssd1677";
 // Consecutive differential updates before the panel is re-driven in full. 20 was long
 // enough for the fade to become obvious; the flush is now on the fast waveform, so a
 // tighter budget costs little.
+// notas-voz: with CONFIG_FOLLOWUP_FULL_REFRESH_EVERY > 0 the flush is deferred to the next menu
+// change (display_service::MenuChangeRefreshMode), CrossPoint-style; this only stays as a safety
+// cap so a long stay on one screen cannot fade without limit.
+#if CONFIG_FOLLOWUP_FULL_REFRESH_EVERY > 0
+constexpr int kMaxPartialRefreshesBeforeFlush = 40;
+#else
 constexpr int kMaxPartialRefreshesBeforeFlush = 8;
+#endif
 // Display Update Control 2 (0x22) sequences, matching the `followup` esp-epaper driver
 // that is proven on this panel: 0xF7 drives the mode-1 full waveform, 0xFF the mode-2
 // differential waveform used for partials.

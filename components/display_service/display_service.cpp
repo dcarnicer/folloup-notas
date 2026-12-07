@@ -1,4 +1,5 @@
 #include "display_service.h"
+#include "sdkconfig.h"
 
 #include <algorithm>
 #include <array>
@@ -1201,6 +1202,39 @@ RefreshMode MergeRefreshMode(RefreshMode lhs, RefreshMode rhs)
 {
     return lhs == RefreshMode::kFull || rhs == RefreshMode::kFull ? RefreshMode::kFull
                                                                   : RefreshMode::kPartial;
+}
+
+bool FullRefreshOnlyOnMenuChange()
+{
+    return CONFIG_FOLLOWUP_FULL_REFRESH_EVERY > 0;
+}
+
+RefreshMode MenuChangeRefreshMode()
+{
+    if (!FullRefreshOnlyOnMenuChange()) {
+        return RefreshMode::kFull;
+    }
+    // Read without the display lock: a stale value only shifts the flush by one menu change.
+    const int partials = Panel().partial_refresh_count();
+    if (partials >= CONFIG_FOLLOWUP_FULL_REFRESH_EVERY) {
+        ESP_LOGI(kTag, "Menu change: clean refresh after %d partial refreshes", partials);
+        return CleanRefreshMode();
+    }
+    return RefreshMode::kPartial;
+}
+
+RefreshMode CleanRefreshMode()
+{
+#if CONFIG_FOLLOWUP_CLEAN_REFRESH_FAST
+    return RefreshMode::kFast;
+#else
+    return RefreshMode::kFull;
+#endif
+}
+
+RefreshMode InScreenRefreshMode()
+{
+    return FullRefreshOnlyOnMenuChange() ? RefreshMode::kPartial : RefreshMode::kFull;
 }
 
 RefreshRequest MergeRefreshRequest(const RefreshRequest& lhs, const RefreshRequest& rhs)

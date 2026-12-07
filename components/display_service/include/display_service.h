@@ -79,6 +79,16 @@ enum class OverlayRefreshPolicy {
 // Coalescing helpers, shared by the in-task command queue (display_service) and the
 // keyed UI-refresh queue (ui_refresh_runtime) so both merge identically.
 RefreshMode MergeRefreshMode(RefreshMode lhs, RefreshMode rhs);
+// notas-voz: CrossPoint-style ghosting control. Inside a screen everything uses partial
+// refreshes; a full refresh happens on the next menu change once the panel has run
+// CONFIG_FOLLOWUP_FULL_REFRESH_EVERY partial refreshes (status bar included) since the last full
+// one. 0 = original behavior (every screen change and large-overlay dismiss is full).
+bool FullRefreshOnlyOnMenuChange();
+RefreshMode MenuChangeRefreshMode();
+RefreshMode InScreenRefreshMode();
+// notas-voz: waveform for routine cleans (menu change, lock/unlock): kFast (vendor fast clean,
+// CrossPoint's HALF refresh) when CONFIG_FOLLOWUP_CLEAN_REFRESH_FAST, else kFull.
+RefreshMode CleanRefreshMode();
 RefreshRequest MergeRefreshRequest(const RefreshRequest& lhs, const RefreshRequest& rhs);
 OverlayRefreshPolicy MergeOverlayRefreshPolicy(OverlayRefreshPolicy lhs,
                                                OverlayRefreshPolicy rhs);

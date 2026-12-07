@@ -342,7 +342,7 @@ ButtonResult ApplyWifiActivateResult(const wifi_page_interactions::ActivateResul
         result.footer_item = footer_runtime::FooterFocusItem::kTime;
     };
     callbacks.force_refresh = []() {
-        ApplyWifiPageStateUpdate(display_service::RefreshMode::kFull);
+        ApplyWifiPageStateUpdate(display_service::CleanRefreshMode());
     };
     callbacks.open_password_keyboard = []() {
         (void)wifi_page_runtime::ShowPasswordKeyboard();
