@@ -100,7 +100,7 @@ Followup is driven by a rocker, the BOOT button and the PWR button. On this boar
 | Rocker up / down | Move the selection; hold to repeat |
 | Rocker down, held | Back out of a list or card you have entered |
 | Rocker middle | Select / confirm |
-| Rocker middle, held 3 s and released | Open the shutdown confirmation |
+| Rocker middle, held 3 s and released | Under [Launcher](https://github.com/bmorcelli/Launcher): go back to Launcher. Standalone: open the shutdown confirmation |
 | BOOT or PWR, tap | Lock the screen, or unlock it (inside a picker or the keyboard it confirms instead) |
 | BOOT or PWR, press and hold | Record — recording starts on the hold and stops when you let go |
 | PWR, hold 1 s while off | Power on (PMIC) |

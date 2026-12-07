@@ -14,6 +14,7 @@
 #include "display_service.h"
 #include "esp_err.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
 #include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "feedback_service.h"
@@ -1253,6 +1254,19 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
     if (event.button == button_service::ButtonId::kFunction &&
         event.event == button_service::ButtonEvent::kLongPressUp &&
         event.pressed_ms >= kFnShutdownHoldMs) {
+        // Under bmorcelli/Launcher (its app partition has subtype "test") the same gesture goes back
+        // to Launcher, as CrossPoint's "exit to Launcher" does: a deep-sleep wake makes Launcher's
+        // bootloader open Launcher (unless its DDLB setting is on; holding Launcher's key while the
+        // board restarts works either way). Standalone it opens the shutdown confirmation.
+        if (esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_TEST, nullptr) !=
+            nullptr) {
+            ESP_LOGW(kTag, "FN held %lu ms: restarting into Launcher via deep-sleep wake",
+                     static_cast<unsigned long>(event.pressed_ms));
+            PlayFeedback(feedback_service::FeedbackEvent::kShutdown);
+            vTaskDelay(pdMS_TO_TICKS(300));
+            esp_sleep_enable_timer_wakeup(100 * 1000);
+            esp_deep_sleep_start();
+        }
         ESP_LOGI(kTag, "FN held %lu ms: shutdown confirmation", static_cast<unsigned long>(event.pressed_ms));
         HandlePowerKeyPress(power_key_runtime::Press::kLong, nullptr);
         return;
