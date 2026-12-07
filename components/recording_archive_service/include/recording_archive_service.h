@@ -58,6 +58,7 @@ struct SaveResult {
     std::string recording_path = {};
     std::string transcript_path = {};
     std::string metadata_path = {};
+    std::string note_path = {};
     std::string error_code = {};
     std::string error_message = {};
 };
@@ -81,6 +82,16 @@ struct Event {
 };
 
 using EventHandler = void (*)(const Event& event, void* context);
+// notas-voz: called (on the saving task) after a transcript is written to SD.
+using TranscriptSavedHandler = void (*)(const std::string& recording_id, void* context);
+
+// notas-voz: state of the Markdown note generated for a recording.
+enum class NoteStatus : uint8_t {
+    kUnknown = 0,  // SD not available
+    kMissing,      // no note yet
+    kUnprocessed,  // raw transcript note (the LLM failed)
+    kProcessed,
+};
 
 // Seeds the snapshot with an initial archive scan. Safe to call once at startup.
 void Init();
@@ -119,6 +130,15 @@ SaveResult SaveClip(const recording_service::RecordedClip& clip,
 SaveResult SaveTranscript(const std::string& recording_id, const std::string& transcript);
 
 const char* TagName(RecordingTag tag);
+
+// ---- notas-voz -------------------------------------------------------------------------
+void SetTranscriptSavedHandler(TranscriptSavedHandler handler, void* context);
+// Load one recording (metadata + transcript). False when it does not exist.
+bool GetRecording(const std::string& recording_id, RecordingEntry* entry);
+// Write <notes>/<file_name> (replacing this recording's previous note) and index it.
+SaveResult SaveNote(const std::string& recording_id, const std::string& file_name,
+                    const std::string& markdown);
+NoteStatus GetNoteStatus(const std::string& recording_id);
 
 }  // namespace recording_archive_service
 

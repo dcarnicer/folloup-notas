@@ -20,6 +20,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
+#include "sdkconfig.h"
 #include "storage_service.h"
 
 namespace recording_archive_service {
@@ -54,6 +55,8 @@ Snapshot s_snapshot = {};
 EventHandler s_event_handler = nullptr;
 void* s_event_context = nullptr;
 std::atomic<bool> s_refresh_in_flight{false};
+TranscriptSavedHandler s_transcript_saved_handler = nullptr;
+void* s_transcript_saved_context = nullptr;
 
 struct WavHeader {
     char riff[4];
@@ -976,6 +979,153 @@ esp_err_t DeleteRecordingOnMountedFilesystem(const char* mount_point, void* cont
     return ESP_OK;
 }
 
+// ---- notas-voz: Markdown notes in <mount>/<CONFIG_FOLLOWUP_NOTES_DIR>/ --------------------
+// The note that belongs to each recording is tracked in a hidden index
+// (<notes>/.indice/<recording_id>, holding the note file name) so it survives tag changes
+// (recordings/ <-> todos/) and soft deletes, and a regenerated note replaces the old file.
+std::string NotesDirectory(const std::string& mount_point)
+{
+    return JoinPath(mount_point, CONFIG_FOLLOWUP_NOTES_DIR);
+}
+
+std::string NoteIndexPath(const std::string& mount_point, const std::string& recording_id)
+{
+    return JoinPath(JoinPath(NotesDirectory(mount_point), ".indice"), recording_id);
+}
+
+std::string ReadIndexedNoteName(const std::string& mount_point, const std::string& recording_id)
+{
+    std::string name;
+    if (!ReadTextFile(NoteIndexPath(mount_point, recording_id), &name)) {
+        return {};
+    }
+    while (!name.empty() && (name.back() == '\n' || name.back() == '\r' || name.back() == ' ')) {
+        name.pop_back();
+    }
+    return name;
+}
+
+struct SaveNoteContext {
+    const char* recording_id = nullptr;
+    const char* file_name = nullptr;
+    const std::string* markdown = nullptr;
+    SaveResult* result = nullptr;
+};
+
+esp_err_t SaveNoteOnMountedFilesystem(const char* mount_point, void* context)
+{
+    auto* save = static_cast<SaveNoteContext*>(context);
+    if (mount_point == nullptr || save == nullptr || save->recording_id == nullptr ||
+        save->file_name == nullptr || save->markdown == nullptr || save->result == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    SaveResult& result = *save->result;
+    const std::string notes_dir = NotesDirectory(mount_point);
+    const std::string index_dir = JoinPath(notes_dir, ".indice");
+    if (!EnsureDirectoryExists(notes_dir) || !EnsureDirectoryExists(index_dir)) {
+        result.error_code = "notes_dir_failed";
+        result.error_message = "Could not create the notes folder";
+        return ESP_FAIL;
+    }
+
+    const std::string previous = ReadIndexedNoteName(mount_point, save->recording_id);
+    std::string name = save->file_name;
+    const std::string stem = name.size() > 3 ? name.substr(0, name.size() - 3) : name;
+    for (int n = 2; name != previous && FileExists(JoinPath(notes_dir, name)) && n < 100; ++n) {
+        name = stem + " " + std::to_string(n) + ".md";
+    }
+
+    const std::string destination = JoinPath(notes_dir, name);
+    const std::string temporary = JoinPath(notes_dir, std::string(".") + save->recording_id + ".tmp");
+    if (!WriteFileBytes(temporary, save->markdown->data(), save->markdown->size())) {
+        result.error_code = "note_write_failed";
+        result.error_message = "Failed to write the note to SD";
+        return ESP_FAIL;
+    }
+    if (FileExists(destination)) {
+        (void)std::remove(destination.c_str());
+    }
+    if (std::rename(temporary.c_str(), destination.c_str()) != 0) {
+        (void)std::remove(temporary.c_str());
+        result.error_code = "note_rename_failed";
+        result.error_message = "Failed to finish writing the note";
+        return ESP_FAIL;
+    }
+    if (!previous.empty() && previous != name) {
+        (void)std::remove(JoinPath(notes_dir, previous).c_str());
+    }
+    if (!WriteFileBytes(NoteIndexPath(mount_point, save->recording_id), name.data(), name.size())) {
+        ESP_LOGW(kTag, "Note written but index update failed: %s", name.c_str());
+    }
+    result.success = true;
+    result.recording_id = save->recording_id;
+    result.note_path = destination;
+    ESP_LOGI(kTag, "Saved note: id=%s path=%s bytes=%u", save->recording_id, destination.c_str(),
+             static_cast<unsigned>(save->markdown->size()));
+    return ESP_OK;
+}
+
+struct NoteStatusContext {
+    const char* recording_id = nullptr;
+    NoteStatus status = NoteStatus::kMissing;
+};
+
+esp_err_t NoteStatusOnMountedFilesystem(const char* mount_point, void* context)
+{
+    auto* query = static_cast<NoteStatusContext*>(context);
+    if (mount_point == nullptr || query == nullptr || query->recording_id == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    const std::string name = ReadIndexedNoteName(mount_point, query->recording_id);
+    if (name.empty()) {
+        query->status = NoteStatus::kMissing;
+        return ESP_OK;
+    }
+    FILE* file = std::fopen(JoinPath(NotesDirectory(mount_point), name).c_str(), "rb");
+    if (file == nullptr) {
+        query->status = NoteStatus::kMissing;
+        return ESP_OK;
+    }
+    char head[768] = {};
+    const size_t read = std::fread(head, 1, sizeof(head) - 1, file);
+    std::fclose(file);
+    head[read] = '\0';
+    query->status = std::strstr(head, "estado: sin-procesar") != nullptr ? NoteStatus::kUnprocessed
+                                                                         : NoteStatus::kProcessed;
+    return ESP_OK;
+}
+
+struct GetRecordingContext {
+    const char* recording_id = nullptr;
+    RecordingEntry* entry = nullptr;
+    bool found = false;
+};
+
+esp_err_t GetRecordingOnMountedFilesystem(const char* mount_point, void* context)
+{
+    auto* get = static_cast<GetRecordingContext*>(context);
+    if (mount_point == nullptr || get == nullptr || get->recording_id == nullptr || get->entry == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    std::string base_path;
+    if (!ResolveExistingBasePath(mount_point, get->recording_id, &base_path)) {
+        return ESP_OK;  // found stays false
+    }
+    RecordingEntry entry = {};
+    entry.recording_id = get->recording_id;
+    entry.recording_path = base_path + ".wav";
+    entry.transcript_path = base_path + ".txt";
+    entry.metadata_path = base_path + ".json";
+    std::string json;
+    if (!ReadTextFile(entry.metadata_path, &json) || !ParseMetadata(json, &entry.metadata)) {
+        return ESP_OK;
+    }
+    (void)ReadTextFile(entry.transcript_path, &entry.transcript_text);
+    *get->entry = std::move(entry);
+    get->found = true;
+    return ESP_OK;
+}
+
 bool SnapshotCountsEqual(const Snapshot& lhs, const Snapshot& rhs)
 {
     return lhs.recording_count == rhs.recording_count &&
@@ -1125,8 +1275,72 @@ SaveResult SaveTranscript(const std::string& recording_id, const std::string& tr
         // The recording now has a transcript (has_transcript flips true): recompute archive state
         // and notify subscribers so any open page swaps "audio only" for the transcript live.
         (void)Refresh();
+        TranscriptSavedHandler handler = nullptr;
+        void* handler_context = nullptr;
+        {
+            std::lock_guard<std::mutex> lock(s_mutex);
+            handler = s_transcript_saved_handler;
+            handler_context = s_transcript_saved_context;
+        }
+        if (handler != nullptr) {
+            handler(recording_id, handler_context);
+        }
     }
     return result;
+}
+
+void SetTranscriptSavedHandler(TranscriptSavedHandler handler, void* context)
+{
+    std::lock_guard<std::mutex> lock(s_mutex);
+    s_transcript_saved_handler = handler;
+    s_transcript_saved_context = context;
+}
+
+bool GetRecording(const std::string& recording_id, RecordingEntry* entry)
+{
+    if (recording_id.empty() || entry == nullptr) {
+        return false;
+    }
+    GetRecordingContext context = {};
+    context.recording_id = recording_id.c_str();
+    context.entry = entry;
+    const esp_err_t err =
+        storage_service::RunWithMountedFilesystem(GetRecordingOnMountedFilesystem, &context);
+    return err == ESP_OK && context.found;
+}
+
+SaveResult SaveNote(const std::string& recording_id, const std::string& file_name,
+                    const std::string& markdown)
+{
+    SaveResult result = {};
+    if (recording_id.empty() || file_name.empty() || markdown.empty()) {
+        result.error_code = "invalid_note";
+        result.error_message = "Note name or content was empty";
+        return result;
+    }
+    SaveNoteContext context = {};
+    context.recording_id = recording_id.c_str();
+    context.file_name = file_name.c_str();
+    context.markdown = &markdown;
+    context.result = &result;
+    const esp_err_t err =
+        storage_service::RunWithMountedFilesystem(SaveNoteOnMountedFilesystem, &context);
+    if (err != ESP_OK && result.error_code.empty()) {
+        result.error_code = "storage_error";
+        result.error_message = esp_err_to_name(err);
+    }
+    return result;
+}
+
+NoteStatus GetNoteStatus(const std::string& recording_id)
+{
+    NoteStatusContext context = {};
+    context.recording_id = recording_id.c_str();
+    if (recording_id.empty() ||
+        storage_service::RunWithMountedFilesystem(NoteStatusOnMountedFilesystem, &context) != ESP_OK) {
+        return NoteStatus::kUnknown;
+    }
+    return context.status;
 }
 
 std::vector<RecordingEntry> ListRecordings(esp_err_t* status)

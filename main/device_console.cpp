@@ -9,6 +9,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "local_ai_service.h"
+#include "note_service.h"
 #include "recording_service.h"
 #include "recording_archive_service.h"
 #include "storage_service.h"
@@ -26,13 +27,17 @@ int Status(int, char**)
     printf("uptime=%llds heap=%u min_heap=%u reset=%d\n",
            esp_timer_get_time() / 1000000, static_cast<unsigned>(esp_get_free_heap_size()),
            static_cast<unsigned>(esp_get_minimum_free_heap_size()), esp_reset_reason());
+    printf("internal_free=%u internal_largest=%u psram_free=%u\n",
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT)),
+           static_cast<unsigned>(heap_caps_get_free_size(MALLOC_CAP_SPIRAM)));
     printf("epoch=%lld\n", static_cast<long long>(std::time(nullptr)));
     printf("wifi=%d ssid=%s ip=%s ap=%s\n", wifi.connected, wifi.ssid.c_str(),
            wifi.ip_address.c_str(), wifi.ap_ssid.c_str());
     printf("sd_inserted=%d sd_mounted=%d total=%llu free=%llu error=%s\n",
            sd.inserted, sd.mounted, stats.total_bytes, stats.free_bytes,
            esp_err_to_name(sd.last_error));
-    printf("transcription=%d ollama=%d ai_status=%s ai_error=%s\n",
+    printf("transcription=%d llm=%d ai_status=%s ai_error=%s\n",
            ai.runtime.transcription_ready, ai.runtime.text_ready,
            ai.runtime.last_status_message.c_str(), ai.runtime.last_error_message.c_str());
     return 0;
@@ -65,7 +70,7 @@ int Check(int, char**)
 int AiTest(int, char**)
 {
     const auto result = local_ai_service::GenerateText("Reply with exactly: Local AI is working.");
-    printf("Ollama test: success=%d http=%d text=%s error=%s\n", result.success,
+    printf("LLM test: success=%d http=%d text=%s error=%s\n", result.success,
            result.http_status, result.text.c_str(), result.error_message.c_str());
     return result.success ? 0 : 1;
 }
@@ -92,6 +97,20 @@ int Capture(int, char**)
            result.error_message.c_str());
     recording_service::DiscardClip();
     return result.success ? 0 : 1;
+}
+int Notes(int argc, char** argv)
+{
+    const bool all = argc == 2 && std::strcmp(argv[1], "todas") == 0;
+    if (argc > 2 || (argc == 2 && !all)) {
+        puts("Usage: notas [todas]  (pending/unprocessed notes, or regenerate every note)");
+        return 1;
+    }
+    const int queued = note_service::EnqueuePending(all);
+    const auto status = note_service::GetStatus();
+    printf("Queued %d note(s). Written=%d unprocessed=%d failed=%d last=%s error=%s\n", queued,
+           status.written, status.unprocessed, status.failed, status.last_note_path.c_str(),
+           status.last_error.c_str());
+    return 0;
 }
 int Log(int argc, char** argv)
 {
@@ -120,8 +139,9 @@ esp_err_t Init()
         {"status", "Show Wi-Fi, SD card, local AI and heap status", Status},
         {"sd-format", "Erase the microSD card: sd-format ERASE", Format},
         {"wifi-join", "Connect and save Wi-Fi: wifi-join SSID [password]", Join},
-        {"ai-check", "Check transcription and Ollama servers", Check},
-        {"ai-test", "Run a short Ollama request", AiTest},
+        {"ai-check", "Check transcription and LLM servers", Check},
+        {"ai-test", "Run a short LLM request", AiTest},
+        {"notas", "Write Markdown notes for transcripts: notas [todas]", Notes},
         {"capture-test", "Record, save and transcribe five seconds from the microphone", Capture},
         {"log", "Set runtime logging: log TAG LEVEL (0-5)", Log},
     };
