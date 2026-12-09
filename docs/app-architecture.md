@@ -809,6 +809,7 @@ Runtime-persisted settings live in service-owned NVS namespaces:
 The build-time Wi-Fi/time defaults live under `Folloup Settings`:
 
 - `CONFIG_FOLLOWUP_WIFI_AP_PREFIX`
+- `CONFIG_FOLLOWUP_WIFI_AP_PASSWORD` (empty keeps the setup AP open)
 - `CONFIG_FOLLOWUP_WIFI_STA_SSID`
 - `CONFIG_FOLLOWUP_WIFI_STA_PASSWORD`
 - `CONFIG_FOLLOWUP_WIFI_START_IN_AP_MODE`
@@ -817,10 +818,17 @@ The build-time Wi-Fi/time defaults live under `Folloup Settings`:
 
 Saved NVS Wi-Fi credentials take precedence over built-in sdkconfig
 credentials. If neither exists, or if `CONFIG_FOLLOWUP_WIFI_START_IN_AP_MODE`
-is enabled, `wifi_service` enters open AP setup mode and serves backend routes
-at the SoftAP URL, normally `http://192.168.4.1`. The current backend
-intentionally exposes JSON/form endpoints only; it does not embed the old
-portal UI and does not add DNS captive-portal redirection.
+is enabled, `wifi_service` enters AP setup mode (open unless
+`CONFIG_FOLLOWUP_WIFI_AP_PASSWORD` holds an 8..63 character WPA2 passphrase)
+and serves backend routes at the SoftAP URL, normally `http://192.168.4.1`. The
+current backend intentionally exposes JSON/form endpoints only; it does not
+embed the old portal UI and does not add DNS captive-portal redirection.
+
+`POST /api/configure` answers before the radio restarts: the station start is
+deferred 2 s so the phone receives the response before the AP drops. Any later
+transition supersedes that pending connect. While the
+station connects, the setup AP runs on the target network's channel when the
+last scan saw it, so a phone on the AP is not dropped by a channel hop.
 
 Current Wi-Fi backend routes:
 
