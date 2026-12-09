@@ -46,6 +46,9 @@ enum class BlockerReason : uint8_t {
     kStorageWrite,
     kWifiAccessPoint,
     kTimeSync,
+    // notas-voz: work that runs with no user input and would break across light sleep.
+    kNetworkRequest,
+    kUsbStorage,
 };
 
 struct Settings {

@@ -590,6 +590,10 @@ const char* BlockerReasonName(BlockerReason reason)
             return "wifi_access_point";
         case BlockerReason::kTimeSync:
             return "time_sync";
+        case BlockerReason::kNetworkRequest:
+            return "network_request";
+        case BlockerReason::kUsbStorage:
+            return "usb_storage";
         default:
             return "unknown";
     }

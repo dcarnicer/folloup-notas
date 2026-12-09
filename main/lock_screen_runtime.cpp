@@ -153,7 +153,8 @@ esp_err_t HideImpl(bool waking)
     // change would just queue behind the separate wake call with no ordering guarantee
     // between the two, risking a redundant full refresh of the lock screen first.
     const esp_err_t err =
-        waking ? display_service::WakeDisplayToScreen(restore_screen)
+        waking ? display_service::WakeDisplayToScreen(restore_screen,
+                                                      display_service::CleanRefreshMode())
               : display_service::SetCurrentScreen(restore_screen,
                                                    display_service::CleanRefreshMode(),
                                                    "lock_screen_hide");
@@ -224,10 +225,12 @@ esp_err_t Show()
         ESP_LOGW(kTag, "Status row update before lock screen show failed: %s",
                  esp_err_to_name(status_bar_err));
     }
+    // notas-voz: paint synchronously (Chroninkle cc45f78). Through the async display queue
+    // the forced display sleep below could put the panel to sleep first, and the lock
+    // screen command would then be dropped, leaving the previous page on the glass.
     const esp_err_t err =
-        display_service::SetCurrentScreen(display_service::ScreenId::kLockScreen,
-                                          display_service::CleanRefreshMode(),
-                                          "lock_screen_show");
+        display_service::WakeDisplayToScreen(display_service::ScreenId::kLockScreen,
+                                             display_service::CleanRefreshMode());
     if (err != ESP_OK) {
         std::lock_guard<std::mutex> lock(s_mutex);
         s_active = already_active;

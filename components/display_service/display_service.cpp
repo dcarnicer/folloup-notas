@@ -1667,7 +1667,7 @@ esp_err_t WakeDisplay()
     return ESP_OK;
 }
 
-esp_err_t WakeDisplayToScreen(ScreenId screen)
+esp_err_t WakeDisplayToScreen(ScreenId screen, RefreshMode refresh_mode)
 {
     if (!s_initialized) {
         return ESP_ERR_INVALID_STATE;
@@ -1676,10 +1676,10 @@ esp_err_t WakeDisplayToScreen(ScreenId screen)
     std::lock_guard<std::mutex> lock(s_panel_mutex);
     s_current_screen.store(screen, std::memory_order_relaxed);
     if (!s_display_sleeping) {
-        return RefreshCurrentScreenLocked(RefreshMode::kFull);
+        return RefreshCurrentScreenLocked(refresh_mode);
     }
 
-    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(RefreshMode::kFull),
+    ESP_RETURN_ON_ERROR(RefreshCurrentScreenLocked(refresh_mode),
                         kTag,
                         "display wake-to-screen refresh failed");
     s_display_sleeping = false;

@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <mutex>
 
+#include "axp2101.h"
 #include "device_sleep_service.h"
 #include "display_service.h"
 #include "driver/gpio.h"
@@ -19,9 +20,13 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "imu_service.h"
+#include "note_service.h"
 #include "lock_screen_runtime.h"
 #include "recording_service.h"
 #include "status_bar_runtime.h"
+#include "summary_service.h"
+#include "transcription_service.h"
+#include "waveshare_board.h"
 #include "waveshare_board_config.h"
 #include "playback_service.h"
 #include "storage_service.h"
@@ -166,6 +171,17 @@ device_sleep_service::BlockerReason GetAutoSleepBlocker(void*)
         return device_sleep_service::BlockerReason::kTimeSync;
     }
 
+    // notas-voz: transcription, summaries and the Markdown note worker talk to the AI
+    // providers with no user input; light sleep stops Wi-Fi under them.
+    if (note_service::IsBusy() || transcription_service::GetSnapshot().request_in_flight ||
+        summary_service::GetSnapshot().request.in_flight) {
+        return device_sleep_service::BlockerReason::kNetworkRequest;
+    }
+
+    if (storage_service::IsUsbModeActive()) {
+        return device_sleep_service::BlockerReason::kUsbStorage;
+    }
+
     if (display_service::IsRefreshInProgress()) {
         return device_sleep_service::BlockerReason::kDisplayRefresh;
     }
@@ -225,9 +241,22 @@ esp_err_t ArmLightSleepGpioWake()
     ESP_RETURN_ON_ERROR(
         gpio_wakeup_enable(WAVESHARE_BUTTON_ACTION_PIN, GPIO_INTR_LOW_LEVEL), kTag,
         "enable FN light-sleep wake failed");
-    ESP_RETURN_ON_ERROR(
-        gpio_wakeup_enable(WAVESHARE_PMIC_IRQ_PIN, GPIO_INTR_LOW_LEVEL), kTag,
-        "enable PMIC-IRQ light-sleep wake failed");
+    // notas-voz: the AXP2101 IRQ line stays low while any PMIC interrupt is pending, and a
+    // low-level wake source that is already low ends light sleep at once. Clear the PMIC
+    // first; if the line still reads low, sleep with BOOT/PWR (GPIO0) as the only wake
+    // source -- on this board PWR reaches the ESP32 on GPIO0 anyway.
+    if (gpio_get_level(WAVESHARE_PMIC_IRQ_PIN) == 0) {
+        if (Axp2101* pmic = waveshare_board::GetPmic()) {
+            pmic->ClearIrqStatus();
+        }
+    }
+    if (gpio_get_level(WAVESHARE_PMIC_IRQ_PIN) == 0) {
+        ESP_LOGW(kTag, "PMIC IRQ line stuck low; not arming it as a wake source");
+    } else {
+        ESP_RETURN_ON_ERROR(
+            gpio_wakeup_enable(WAVESHARE_PMIC_IRQ_PIN, GPIO_INTR_LOW_LEVEL), kTag,
+            "enable PMIC-IRQ light-sleep wake failed");
+    }
     ESP_RETURN_ON_ERROR(esp_sleep_enable_gpio_wakeup(), kTag,
                         "enable GPIO light-sleep wake source failed");
     ESP_LOGI(kTag, "Light-sleep GPIO wake armed: FN(GPIO%d) + PMIC_IRQ(GPIO%d), any-low",
@@ -430,6 +459,13 @@ esp_err_t EnterLightSleep()
     // swallow the user's next deliberate press instead.
     if (power_button_held) {
         ArmPowerButtonWakeGesture("light-sleep wake");
+    }
+    // notas-voz: BOOT/PWR (GPIO0) is this board's lock key, the PWR key Chroninkle's
+    // power_key_runtime::ConsumeAsWake() unlocks with: a wake by it lands on the restore
+    // screen in one refresh. A wake by the PMIC line alone (IRQ still low) does not unlock.
+    if (wakeup_cause == ESP_SLEEP_WAKEUP_GPIO && gpio_get_level(WAVESHARE_PMIC_IRQ_PIN) != 0 &&
+        lock_screen_runtime::IsActive()) {
+        RequestUnlockOnWake();
     }
     (void)button_service::Resume();
 

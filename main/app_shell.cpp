@@ -1487,6 +1487,13 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
 
     const device_sleep_service::Stage stage_before =
         device_sleep_service::GetSnapshot().runtime.stage;
+    // notas-voz: BOOT/PWR is the lock key here (PWR never reaches power_key_runtime on this
+    // board), so the press that wakes a locked, sleeping display also unlocks it in the same
+    // refresh, as Chroninkle's PWR does.
+    if (event.button == button_service::ButtonId::kAction &&
+        stage_before != device_sleep_service::Stage::kAwake && lock_screen_runtime::IsActive()) {
+        device_sleep_runtime::RequestUnlockOnWake();
+    }
     device_sleep_runtime::NotifyUserActivity();
     if (event.button == button_service::ButtonId::kAction &&
         stage_before == device_sleep_service::Stage::kDisplaySleeping) {

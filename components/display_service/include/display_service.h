@@ -141,7 +141,9 @@ esp_err_t WakeDisplay();
 // guarantee between "queue a screen change" and "wake and refresh now" -- a losing race
 // draws the pre-sleep screen first and the intended one a moment later as a second,
 // redundant full refresh. This does both atomically under the same lock.
-esp_err_t WakeDisplayToScreen(ScreenId screen);
+// notas-voz: also the synchronous paint for the lock screen, so the forced display sleep
+// that follows a lock can never run before it (Chroninkle cc45f78 does the same).
+esp_err_t WakeDisplayToScreen(ScreenId screen, RefreshMode refresh_mode = RefreshMode::kFull);
 esp_err_t RecoverAfterLightSleep();
 bool IsRefreshInProgress();
 
