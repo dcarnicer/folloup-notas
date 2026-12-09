@@ -1687,40 +1687,4 @@ bool IsRefreshInProgress()
     return s_refresh_in_progress.load(std::memory_order_relaxed);
 }
 
-bool IsIdle()
-{
-    if (s_refresh_in_progress.load(std::memory_order_relaxed)) {
-        return false;
-    }
-    return s_command_queue == nullptr || uxQueueMessagesWaiting(s_command_queue) == 0;
-}
-
-bool ResumeWithoutRefresh()
-{
-    if (!s_initialized) {
-        return false;
-    }
-    // The next command redraws the panel and re-initialises the controller on its own, as
-    // WakeDisplay()'s refresh does; this only stops the display task from dropping it.
-    std::lock_guard<std::mutex> lock(s_panel_mutex);
-    const bool was_sleeping = s_display_sleeping;
-    s_display_sleeping = false;
-    return was_sleeping;
-}
-
-esp_err_t PrepareForDeepSleep()
-{
-    if (!s_initialized) {
-        return ESP_ERR_INVALID_STATE;
-    }
-
-    // Taking the panel mutex waits out a refresh the display task may still be driving; once
-    // s_display_sleeping is set, later commands are dropped instead of waking the controller.
-    std::lock_guard<std::mutex> lock(s_panel_mutex);
-    if (s_display_sleeping) {
-        return ESP_OK;
-    }
-    return SleepPanelLocked("deep sleep");
-}
-
 }  // namespace display_service

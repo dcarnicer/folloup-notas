@@ -6,8 +6,6 @@
 
 #include "axp2101.h"
 #include "board_es8311_codec.h"
-#include "driver/gpio.h"
-#include "driver/rtc_io.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -91,17 +89,6 @@ esp_err_t EnablePowerHold()
         return ESP_OK;
     }
 
-    // notas-voz: undo what the deep-sleep entry left behind (FolloUp's own, or another app's
-    // under Launcher): the panel reset and amplifier enable are held LOW, and the BOOT/PWR pad
-    // is still routed to the RTC domain from the ext1 wake. Until released the panel cannot
-    // be reset and BOOT reads nothing.
-    gpio_deep_sleep_hold_dis();
-    gpio_hold_dis(WAVESHARE_EPD_RST_PIN);
-    gpio_hold_dis(WAVESHARE_AUDIO_PA_PIN);
-    if (rtc_gpio_is_valid_gpio(WAVESHARE_BUTTON_ACTION_PIN)) {
-        (void)rtc_gpio_deinit(WAVESHARE_BUTTON_ACTION_PIN);
-    }
-
     i2c_master_bus_handle_t bus = nullptr;
     esp_err_t err = EnsureSensorI2cBus(&bus);
     if (err != ESP_OK) {
@@ -123,24 +110,6 @@ esp_err_t EnablePowerHold()
 Axp2101* GetPmic()
 {
     return s_pmic.get();
-}
-
-void PrepareForDeepSleep()
-{
-    // Same as CrossPoint on this board (freeink-sdk PowerManager::powerDownRailsForSleep): drop
-    // the e-paper rail (ALDO3) and hold the panel reset LOW so the unpowered controller is not
-    // back-fed through it. The amplifier enable is held LOW as well; a floating pin could switch
-    // the NS4150B on for the whole sleep. EnablePowerHold() releases both on the next boot.
-    if (s_pmic != nullptr) {
-        s_pmic->disableALDO3();
-        s_pmic->ClearIrqStatus();
-    }
-    for (const gpio_num_t pin : {WAVESHARE_EPD_RST_PIN, WAVESHARE_AUDIO_PA_PIN}) {
-        gpio_hold_dis(pin);
-        gpio_set_direction(pin, GPIO_MODE_OUTPUT);
-        gpio_set_level(pin, 0);
-        gpio_hold_en(pin);
-    }
 }
 
 AudioCodec* GetAudioCodec()

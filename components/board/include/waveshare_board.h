@@ -16,8 +16,6 @@ namespace waveshare_board {
 // battery/charge/VBUS telemetry and software power-off.
 esp_err_t EnablePowerHold();
 Axp2101* GetPmic();
-// notas-voz: panel rail off and panel reset / amplifier enable held LOW for deep sleep.
-void PrepareForDeepSleep();
 
 // Full-duplex ES8311 audio codec (I2C control on the shared sensor bus, audio on
 // I2S0). Lazily constructed on first call and owned by the board; returns nullptr

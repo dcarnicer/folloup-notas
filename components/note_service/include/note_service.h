@@ -29,8 +29,6 @@ bool Enqueue(const std::string& recording_id);
 // Queue every transcribed recording whose note is missing or unprocessed (or all of them).
 int EnqueuePending(bool all);
 Status GetStatus();
-// The worker is writing notes (LLM call or SD write in progress, or more queued).
-bool IsBusy();
 
 }  // namespace note_service
 

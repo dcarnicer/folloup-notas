@@ -52,7 +52,6 @@
 #include "ui_refresh_runtime.h"
 #include "wifi_service.h"
 #include "dashboard_page_runtime.h"
-#include "deep_sleep_runtime.h"
 #include "driver/gpio.h"
 #include "recording_archive_service.h"
 #include "timeline_format.h"
@@ -1600,9 +1599,6 @@ void HandlePowerKeyPress(power_key_runtime::Press press, void*)
     (void)overlay_runtime::DismissKeyboard();
 
     const bool was_active = lock_screen_runtime::IsActive();
-    if (!was_active) {
-        deep_sleep_runtime::PrepareLock();
-    }
     const esp_err_t err = lock_screen_runtime::Toggle();
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Power key lock toggle failed: %s", esp_err_to_name(err));
@@ -1614,7 +1610,6 @@ void HandlePowerKeyPress(power_key_runtime::Press press, void*)
 
 void HandleButtonEvent(const button_service::ButtonEventInfo& event, void*)
 {
-    deep_sleep_runtime::NotifyActivity();
     button_input_runtime::HandleHardwareEvent(
         event,
         [](const button_service::ButtonEventInfo& dispatched_event) {
@@ -1908,19 +1903,10 @@ void InitDeviceSleepRuntime()
         ESP_LOGW(kTag, "Device auto-sleep init failed: %s", esp_err_to_name(err));
     }
 
-    // notas-voz: the IMU only feeds FolloUp's display/light sleep stages; with both off
-    // (sdkconfig.defaults) polling it every 200 ms is pointless.
-    if (kAutoSleepDisplaySleepTimeoutSeconds > 0 || kAutoSleepLightSleepTimeoutSeconds > 0) {
-        const esp_err_t motion_err = device_sleep_runtime::StartMotionPolling();
-        if (motion_err != ESP_OK) {
-            ESP_LOGW(kTag, "Device sleep motion polling init failed: %s",
-                     esp_err_to_name(motion_err));
-        }
-    }
-
-    const esp_err_t deep_sleep_err = deep_sleep_runtime::Start();
-    if (deep_sleep_err != ESP_OK) {
-        ESP_LOGW(kTag, "Deep sleep init failed: %s", esp_err_to_name(deep_sleep_err));
+    const esp_err_t motion_err = device_sleep_runtime::StartMotionPolling();
+    if (motion_err != ESP_OK) {
+        ESP_LOGW(kTag, "Device sleep motion polling init failed: %s",
+                 esp_err_to_name(motion_err));
     }
 }
 

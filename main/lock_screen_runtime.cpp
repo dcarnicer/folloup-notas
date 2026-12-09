@@ -28,10 +28,6 @@ display_service::ScreenId s_restore_screen = display_service::ScreenId::kHome;
 esp_timer_handle_t s_clock_timer = nullptr;
 uint32_t s_last_minute_key = UINT_MAX;
 epaper_ui::LockScreenState s_state = {};
-// notas-voz: the lock screen is also the deep-sleep screen. Its clock freezes there, so the
-// weekday line says the board is asleep and how to wake it.
-bool s_sleep_hint = false;
-constexpr const char* kSleepHintText = "Asleep. Press BOOT to wake";
 
 uint32_t BuildMinuteKey(time_t now)
 {
@@ -79,9 +75,6 @@ bool RebuildClockStateLocked(bool force)
         next.date_text =
             std::string(month_text) + " " + std::to_string(local_tm.tm_mday) + ", " +
             std::to_string(local_tm.tm_year + 1900);
-    }
-    if (s_sleep_hint) {
-        next.weekday_text = kSleepHintText;
     }
 
     const bool changed = force || next.hour_text != s_state.hour_text ||
@@ -217,7 +210,6 @@ esp_err_t Hide()
         }
         was_active = s_active;
         s_active = false;
-        s_sleep_hint = false;
         restore_screen = s_restore_screen;
     }
 
@@ -234,32 +226,6 @@ esp_err_t Hide()
         s_active = was_active;
     }
     return err;
-}
-
-esp_err_t SetSleepHint(bool visible)
-{
-    epaper_ui::LockScreenState state = {};
-    bool active = false;
-    {
-        std::lock_guard<std::mutex> lock(s_mutex);
-        if (!s_initialized) {
-            return ESP_ERR_INVALID_STATE;
-        }
-        if (s_sleep_hint == visible) {
-            return ESP_OK;
-        }
-        s_sleep_hint = visible;
-        (void)RebuildClockStateLocked(true);
-        active = s_active;
-        state = s_state;
-    }
-    return PushState(state, active, true);
-}
-
-bool IsSleepHintVisible()
-{
-    std::lock_guard<std::mutex> lock(s_mutex);
-    return s_sleep_hint;
 }
 
 esp_err_t Toggle()

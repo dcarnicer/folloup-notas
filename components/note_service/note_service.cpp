@@ -469,10 +469,4 @@ Status GetStatus()
     return s_status;
 }
 
-bool IsBusy()
-{
-    std::lock_guard<std::mutex> lock(s_mutex);
-    return s_worker_running;
-}
-
 }  // namespace note_service

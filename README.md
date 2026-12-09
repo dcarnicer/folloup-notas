@@ -16,7 +16,6 @@ This is a personal fork for the Waveshare ESP32-S3-ePaper-3.97, built on the Fol
 - **CrossPoint-style refreshes:** partial refreshes inside a screen; a cleaning refresh only on a menu change once the panel has run enough partials, using the vendor fast clean (`0x22 = 0xD7`, `0x1A = 0x6A`) as CrossPoint's HALF refresh does on this board; lock/unlock uses it too. The full waveform is kept for boot and Settings → force refresh.
 - **Wi-Fi with several access points on one SSID:** retries the strongest AP and ignores weak ones, instead of falling back to a −86 dBm AP after the first WPA3 timeout.
 - **Buttons:** BOOT/PWR tap locks, rocker middle held 3 s opens the shutdown confirmation (PWR never reaches the ESP32 on this board).
-- **Deep sleep, as CrossPoint does on this board:** locking the screen puts the board into deep sleep, and so do 10 minutes without a button press; BOOT/PWR wakes it. Upstream only had an IMU-gated display sleep (3 min) and light sleep (30 min): desk vibrations kept resetting the countdown and the lock screen never slept, so a weekend drained the battery. Both stages are off now (see [Sleep](#sleep)).
 
 See [Credits and license](#credits-and-license).
 
@@ -102,7 +101,7 @@ Followup is driven by a rocker, the BOOT button and the PWR button. On this boar
 | Rocker down, held | Back out of a list or card you have entered |
 | Rocker middle | Select / confirm |
 | Rocker middle, held 3 s and released | Under [Launcher](https://github.com/bmorcelli/Launcher): go back to Launcher (see below). Standalone: open the shutdown confirmation |
-| BOOT or PWR, tap | Lock the screen and sleep (inside a picker or the keyboard it confirms instead); while asleep, wake |
+| BOOT or PWR, tap | Lock the screen, or unlock it (inside a picker or the keyboard it confirms instead) |
 | BOOT or PWR, press and hold | Record — recording starts on the hold and stops when you let go |
 | PWR, hold 1 s while off | Power on (PMIC) |
 | PWR, hold 6 s | Hardware power-off from the PMIC (on battery; USB may keep it powered) |
@@ -117,27 +116,6 @@ shared NVS namespace `launcher` (the same logic as CrossPoint's "exit to Launche
   which the bootloader treats as "open Launcher".
 - **No boot key, "DeepSleep starts Launcher" off**: only a power-on opens Launcher; the screen says
   so.
-
-## Sleep
-
-- **Locking** (BOOT/PWR tap) draws the lock screen with "Asleep. Press BOOT to wake" and puts the
-  ESP32-S3 into deep sleep. Its clock stops there: it shows when the board fell asleep.
-- **10 minutes without a button press** (`CONFIG_FOLLOWUP_DEEP_SLEEP_IDLE_MINUTES`, 0 = never) lock
-  the screen and sleep the same way. The IMU does not count as activity.
-- Sleep waits while something is running: recording, saving, playback, transcription, summary, the
-  Markdown note worker, an SD write, the SD exposed over USB or the Wi-Fi access point.
-- **BOOT or PWR wakes the board** (ext1 on GPIO0) and Followup starts again from the home screen.
-  A deep-sleep reset does not re-sample the strapping pins, so waking with GPIO0 low never enters
-  the ROM downloader (confirmed by CrossPoint's bring-up on this board).
-- Before sleeping, the IMU stops, the panel goes to deep sleep, the AXP2101 drops the e-paper rail
-  (ALDO3) and the panel reset and amplifier enable are held low (freeink-sdk's
-  `PowerManager::powerDownRailsForSleep()` does the same for CrossPoint). The next boot releases
-  the holds and the BOOT pad.
-- `CONFIG_FOLLOWUP_DEEP_SLEEP_ON_LOCK=n` keeps the old lock (screen only, board awake).
-- Under Launcher, a deep-sleep wake opens Launcher instead of Followup if "DeepSleep starts
-  Launcher" is on and no boot key is set.
-- The boot log prints the last sleep: `DeepSleep: Boot: reset=… wake=… | sleeps=… short=…
-  last_slept=…s last_cause=…` (kept in RTC memory across sleeps; lost on power loss and after flashing).
 
 ## Product Value Summary
 

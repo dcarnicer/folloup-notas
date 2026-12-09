@@ -33,14 +33,8 @@ CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 
 # Auto-sleep demo defaults for hardware validation.
-# notas-voz: no display sleep either. It only parked the panel controller (negligible next to
-# the deep sleep below), dropped screen changes made meanwhile, swallowed the next BOOT press
-# and woke with a full multi-flash refresh.
-CONFIG_FOLLOWUP_AUTO_SLEEP_DISPLAY_SLEEP_TIMEOUT_SECONDS=0
-# notas-voz: no light sleep. It waited for 30 min without IMU motion (desk vibrations kept
-# resetting it) and armed the AXP2101 IRQ line, which stays low while any PMIC interrupt is
-# pending. Deep sleep (CONFIG_FOLLOWUP_DEEP_SLEEP_*) replaces it.
-CONFIG_FOLLOWUP_AUTO_SLEEP_LIGHT_SLEEP_TIMEOUT_SECONDS=0
+CONFIG_FOLLOWUP_AUTO_SLEEP_DISPLAY_SLEEP_TIMEOUT_SECONDS=180
+CONFIG_FOLLOWUP_AUTO_SLEEP_LIGHT_SLEEP_TIMEOUT_SECONDS=1800
 
 # Wi-Fi and clock-sync demo defaults. Runtime NVS settings take precedence over
 # these built-in station credentials.
