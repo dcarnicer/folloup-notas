@@ -1198,6 +1198,36 @@ void HandleLocalAiEvent(const local_ai_service::Event& event, void*)
 }
 
 constexpr uint32_t kSetupApToastMs = 30000;
+// Set when the setup AP turns on; cleared once its toast is on screen. A toast asked for before
+// startup completes (first boot with no networks) is shown when it does.
+std::atomic<bool> s_setup_ap_toast_pending = false;
+bool s_last_access_point_mode = false;
+
+// The setup AP is WPA2 with a per-device password; the screen is the only place to read it
+// (from ingmiguel 957a647).
+void ShowPendingSetupApToast()
+{
+    if (!s_setup_ap_toast_pending.load(std::memory_order_relaxed) ||
+        !s_startup_complete.load(std::memory_order_relaxed)) {
+        return;
+    }
+    const wifi_service::UiState wifi = wifi_service::GetUiState();
+    if (!wifi.access_point_mode) {
+        s_setup_ap_toast_pending.store(false, std::memory_order_relaxed);
+        return;
+    }
+    const std::string password = wifi_service::AccessPointPassword();
+    const std::string text = "Wi-Fi setup: join " + wifi.ap_ssid +
+                             (password.empty() ? std::string() : " password " + password) +
+                             ", then open " + wifi.ap_url;
+    const esp_err_t err = overlay_runtime::ShowToastForDuration(
+        BuildToast(text.c_str(), EmbeddedIconId::kWifiConfig), kSetupApToastMs);
+    if (err != ESP_OK) {
+        ESP_LOGW(kTag, "Setup AP toast failed: %s", esp_err_to_name(err));
+    } else {
+        s_setup_ap_toast_pending.store(false, std::memory_order_relaxed);
+    }
+}
 
 void HandleWifiEvent(const wifi_service::Event& event, void*)
 {
@@ -1217,17 +1247,14 @@ void HandleWifiEvent(const wifi_service::Event& event, void*)
     local_ai_service::SetNetworkState(event.ui_state.connected,
                                     event.ui_state.access_point_mode);
 
-    if (event.state == wifi_service::State::kAccessPointMode) {
-        // The setup AP is WPA2 with a per-device password; the screen is the only place to
-        // read it (from ingmiguel 957a647).
-        const std::string password = wifi_service::AccessPointPassword();
-        const std::string text =
-            "Wi-Fi setup: join " + event.ui_state.ap_ssid +
-            (password.empty() ? std::string() : " password " + password) + ", then open " +
-            event.ui_state.ap_url;
-        (void)overlay_runtime::ShowToastForDuration(
-            BuildToast(text.c_str(), EmbeddedIconId::kWifiConfig), kSetupApToastMs);
+    // The AP turns on either alone (no saved network: state access_point) or next to the
+    // station (Settings toggle with saved networks: connecting/connected with ap=1), so
+    // watch the flag rather than the state.
+    if (event.ui_state.access_point_mode && !s_last_access_point_mode) {
+        s_setup_ap_toast_pending.store(true, std::memory_order_relaxed);
     }
+    s_last_access_point_mode = event.ui_state.access_point_mode;
+    ShowPendingSetupApToast();
 
     // Region scope, not screen scope. Wi-Fi events fire during and right after the page
     // transition, and a screen-scope partial re-inits the panel and drives it whatever the
@@ -2019,6 +2046,7 @@ void Run()
                  esp_err_to_name(initial_err));
     }
     s_startup_complete.store(true, std::memory_order_relaxed);
+    ShowPendingSetupApToast();
 }
 
 }  // namespace app_shell
