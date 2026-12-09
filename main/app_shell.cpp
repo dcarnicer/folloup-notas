@@ -1197,6 +1197,8 @@ void HandleLocalAiEvent(const local_ai_service::Event& event, void*)
     }
 }
 
+constexpr uint32_t kSetupApToastMs = 30000;
+
 void HandleWifiEvent(const wifi_service::Event& event, void*)
 {
     ESP_LOGI(kTag,
@@ -1214,6 +1216,18 @@ void HandleWifiEvent(const wifi_service::Event& event, void*)
     timezone_service::SetNetworkConnected(event.ui_state.connected);
     local_ai_service::SetNetworkState(event.ui_state.connected,
                                     event.ui_state.access_point_mode);
+
+    if (event.state == wifi_service::State::kAccessPointMode) {
+        // The setup AP is WPA2 with a per-device password; the screen is the only place to
+        // read it (from ingmiguel 957a647).
+        const std::string password = wifi_service::AccessPointPassword();
+        const std::string text =
+            "Wi-Fi setup: join " + event.ui_state.ap_ssid +
+            (password.empty() ? std::string() : " password " + password) + ", then open " +
+            event.ui_state.ap_url;
+        (void)overlay_runtime::ShowToastForDuration(
+            BuildToast(text.c_str(), EmbeddedIconId::kWifiConfig), kSetupApToastMs);
+    }
 
     // Region scope, not screen scope. Wi-Fi events fire during and right after the page
     // transition, and a screen-scope partial re-inits the panel and drives it whatever the

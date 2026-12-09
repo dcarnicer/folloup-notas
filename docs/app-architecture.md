@@ -802,14 +802,14 @@ Wi-Fi and time services follow the same boundary:
 
 Runtime-persisted settings live in service-owned NVS namespaces:
 
-- `wifi`: `ssid`, `password`
+- `wifi`: `networks`, `ssid`, `password`, `ap_password`
 - `timezone`: `enabled`, `tz_name`, `location`, `time_src`, `ntp_sync`,
   `ntp_epoch`
 
 The build-time Wi-Fi/time defaults live under `Folloup Settings`:
 
 - `CONFIG_FOLLOWUP_WIFI_AP_PREFIX`
-- `CONFIG_FOLLOWUP_WIFI_AP_PASSWORD` (empty keeps the setup AP open)
+- `CONFIG_FOLLOWUP_WIFI_AP_PASSWORD` (empty: per-device random password)
 - `CONFIG_FOLLOWUP_WIFI_STA_SSID`
 - `CONFIG_FOLLOWUP_WIFI_STA_PASSWORD`
 - `CONFIG_FOLLOWUP_WIFI_START_IN_AP_MODE`
@@ -827,8 +827,12 @@ range, or the most recent one when none is heard; a network chosen through
 front, once it gets an IP. `DisconnectFromNetwork(true)` forgets only the
 network in use, and `ForgetNetwork()` removes any one (moving to the strongest
 remaining network when it was in use). If neither exists, or if `CONFIG_FOLLOWUP_WIFI_START_IN_AP_MODE`
-is enabled, `wifi_service` enters AP setup mode (open unless
-`CONFIG_FOLLOWUP_WIFI_AP_PASSWORD` holds an 8..63 character WPA2 passphrase)
+is enabled, `wifi_service` enters AP setup mode. The setup AP is WPA2: with an
+empty `CONFIG_FOLLOWUP_WIFI_AP_PASSWORD` each device generates an 11-character
+passphrase on first boot (SAR ADC entropy, no ambiguous characters), keeps it in
+the `wifi/ap_password` NVS key (forgetting networks leaves it alone) and
+`app_shell` shows SSID, password and URL in a 30 s toast whenever setup mode
+starts; a non-empty value forces a fixed passphrase
 and serves backend routes at the SoftAP URL, normally `http://192.168.4.1`. The
 current backend intentionally exposes JSON/form endpoints only; it does not
 embed the old portal UI and does not add DNS captive-portal redirection.

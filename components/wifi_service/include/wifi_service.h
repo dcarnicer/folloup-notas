@@ -99,6 +99,9 @@ void PrepareForLightSleep();
 void RecoverAfterLightSleep();
 
 UiState GetUiState();
+// WPA2 passphrase of the Followup-XXXXXX setup access point (shown on screen in AP mode).
+// Empty only if a Kconfig override forces an open AP.
+std::string AccessPointPassword();
 ScanSnapshot GetScanSnapshot();
 bool IsConnected();
 bool IsAccessPointMode();

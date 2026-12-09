@@ -8,13 +8,14 @@ menu "Folloup Settings"
             The full AP SSID appends the last three Wi-Fi MAC bytes.
 
     config FOLLOWUP_WIFI_AP_PASSWORD
-        string "Wi-Fi AP password (empty = open AP, else 8-63 chars)"
+        string "Wi-Fi AP password override (8-63 chars)"
         default ""
         help
-            Optional WPA2 passphrase for the Followup-XXXXXX setup access point.
-            Empty (the default) keeps the setup AP open, as it has always been.
-            Set 8..63 characters to require it; any other length falls back to
-            an open AP with a warning.
+            Leave empty (recommended): each device generates its own random
+            WPA2 passphrase on first boot, stores it in NVS and shows it on
+            screen when the setup AP starts. A non-empty value forces a fixed
+            passphrase; anything outside 8..63 characters falls back to an open
+            AP with a warning.
 
     config FOLLOWUP_WIFI_STA_SSID
         string "Built-in Wi-Fi SSID"

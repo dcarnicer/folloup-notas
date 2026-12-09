@@ -11,12 +11,14 @@
 #include <utility>
 #include <vector>
 
+#include "bootloader_random.h"
 #include "cJSON.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_netif.h"
+#include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "followup_task_config.h"
@@ -34,6 +36,11 @@ constexpr const char* kTag = "WifiService";
 constexpr const char* kNvsNamespace = "wifi";
 constexpr const char* kSsidKey = "ssid";
 constexpr const char* kPasswordKey = "password";
+// Per-device WPA2 passphrase of the setup AP (from ingmiguel 957a647). No 0/O/1/l/i so it
+// survives being read off e-paper and typed on a phone.
+constexpr const char* kApPasswordKey = "ap_password";
+constexpr char kApPasswordAlphabet[] = "abcdefghjkmnpqrstuvwxyz23456789";
+constexpr size_t kApPasswordGroupLength = 5;
 // notas-voz: several saved networks, most recently used first, as a JSON array. The two keys
 // above keep the most recent one, which is all older firmware reads.
 constexpr const char* kNetworksKey = "networks";
@@ -115,6 +122,8 @@ int s_rssi = 0;
 std::string s_current_ssid;
 std::string s_ip_address;
 std::string s_ap_ssid;
+// Written once in Init() before any AP starts; read-only afterwards.
+std::string s_ap_password;
 std::string s_ap_url = kApUrl;
 // Saved networks, most recently used first (the built-in Kconfig network when NVS has none).
 std::vector<Credentials> s_saved_networks;
@@ -310,19 +319,17 @@ void ConfigureAccessPointConfig(const std::string& ap_ssid, uint8_t channel,
     // reconnect. Standalone setup has no target to follow and stays on channel 1.
     config->ap.channel = channel != 0 ? channel : 1;
     config->ap.max_connection = 4;
-    // notas-voz: the setup AP stays open (as before) unless FOLLOWUP_WIFI_AP_PASSWORD is set.
-    const char* password = CONFIG_FOLLOWUP_WIFI_AP_PASSWORD;
-    const size_t password_len = strlen(password);
+    // The portal receives the user's API keys, so the setup AP is WPA2 with a per-device
+    // passphrase (shown on screen when the AP starts) unless a Kconfig override says otherwise.
+    const size_t password_len = s_ap_password.size();
     if (password_len >= 8 && password_len < sizeof(config->ap.password)) {
-        strlcpy(reinterpret_cast<char*>(config->ap.password), password,
+        strlcpy(reinterpret_cast<char*>(config->ap.password), s_ap_password.c_str(),
                 sizeof(config->ap.password));
         config->ap.authmode = WIFI_AUTH_WPA2_PSK;
     } else {
         // WPA2 passphrases must be 8..63 chars; fall back to an open AP rather than
         // feeding the driver a config it rejects at esp_wifi_set_config().
-        if (password_len != 0) {
-            ESP_LOGW(kTag, "FOLLOWUP_WIFI_AP_PASSWORD must be 8..63 chars; starting open AP");
-        }
+        ESP_LOGW(kTag, "Setup AP password must be 8..63 chars; starting open AP");
         config->ap.authmode = WIFI_AUTH_OPEN;
     }
     config->ap.pmf_cfg.required = false;
@@ -499,6 +506,57 @@ bool WriteNetworksToNvs(const std::vector<Credentials>& networks)
         return false;
     }
     return true;
+}
+
+std::string GenerateApPassword()
+{
+    // RF is not up yet, so esp_random() alone is only pseudo-random; borrow the
+    // SAR ADC entropy source for the one-time generation.
+    bootloader_random_enable();
+    constexpr size_t kAlphabetSize = sizeof(kApPasswordAlphabet) - 1;
+    constexpr uint32_t kUnbiasedLimit = (256 / kAlphabetSize) * kAlphabetSize;
+    std::string password;
+    while (password.size() < (2 * kApPasswordGroupLength) + 1) {
+        if (password.size() == kApPasswordGroupLength) {
+            password.push_back('-');
+            continue;
+        }
+        const uint32_t byte = esp_random() & 0xFF;
+        if (byte >= kUnbiasedLimit) {
+            continue;
+        }
+        password.push_back(kApPasswordAlphabet[byte % kAlphabetSize]);
+    }
+    bootloader_random_disable();
+    return password;
+}
+
+// A Kconfig password overrides; otherwise each device keeps its own random one in NVS.
+// Forgetting networks only erases their own keys, so this survives "forget".
+void LoadOrCreateApPassword()
+{
+    const std::string configured = CONFIG_FOLLOWUP_WIFI_AP_PASSWORD;
+    if (!configured.empty()) {
+        s_ap_password = configured;
+        return;
+    }
+
+    nvs_handle_t handle = 0;
+    if (nvs_open(kNvsNamespace, NVS_READWRITE, &handle) != ESP_OK) {
+        s_ap_password = GenerateApPassword();
+        ESP_LOGW(kTag, "Setup AP password could not be persisted");
+        return;
+    }
+    std::string stored;
+    if (!LoadString(handle, kApPasswordKey, &stored)) {
+        stored = GenerateApPassword();
+        if (nvs_set_str(handle, kApPasswordKey, stored.c_str()) == ESP_OK) {
+            (void)nvs_commit(handle);
+        }
+        ESP_LOGI(kTag, "Generated a new setup AP password");
+    }
+    nvs_close(handle);
+    s_ap_password = std::move(stored);
 }
 
 void ReloadSavedCredentials()
@@ -2112,6 +2170,7 @@ esp_err_t Init()
     }
 
     ReloadSavedCredentials();
+    LoadOrCreateApPassword();
     s_initialized = true;
     ESP_LOGI(kTag, "Wi-Fi service initialized");
     return ESP_OK;
@@ -2420,6 +2479,11 @@ UiState GetUiState()
 {
     std::lock_guard<std::mutex> lock(s_state_mutex);
     return BuildUiStateLocked();
+}
+
+std::string AccessPointPassword()
+{
+    return s_ap_password;
 }
 
 ScanSnapshot GetScanSnapshot()

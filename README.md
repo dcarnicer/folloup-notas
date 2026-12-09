@@ -182,8 +182,9 @@ cp sdkconfig.notas.example sdkconfig.notas
 ./scripts/idf.sh -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.notas" build
 ```
 
-On first boot, join the device's `Followup-XXXXXX` Wi-Fi network and open
-`http://192.168.4.1` to save home Wi-Fi, the AI provider keys and the time zone.
+On first boot, join the device's `Followup-XXXXXX` Wi-Fi network with the password
+shown on screen (each board generates its own on first boot and keeps it in NVS) and
+open `http://192.168.4.1` to save home Wi-Fi, the AI provider keys and the time zone.
 Settings persist in NVS. Later, Settings → Access Point reopens the portal; while the
 device is also on your Wi-Fi it is reachable at its home IP address too.
 Add more Wi-Fi networks the same way (up to five are kept; the strongest one in range
@@ -234,7 +235,7 @@ This firmware is GPL-3.0, like the project it derives from. It stands on the wor
 
 - **[ALXV Labs — alxv2016/folloup-sticky](https://github.com/alxv2016/folloup-sticky)** (branch `folloup-waveshare`): the original Followup firmware, UI, drivers and Waveshare port. GPL-3.0.
 - **[alexkibler/folloup-sticky](https://github.com/alexkibler/folloup-sticky/tree/codex/waveshare-local-ai)** (branch `codex/waveshare-local-ai`): the configurable local-AI service this fork evolved from, and the startup memory fix.
-- **[ingmiguelfernando/folloup-waveshare](https://github.com/ingmiguelfernando/folloup-waveshare)**: UTF-8 text rendering with Latin-1 glyphs (commit `c1265af`), and the Wi-Fi and setup-portal fixes adapted from `4111a83`, `c6e3a24`, `d1c8432` and `957a647` (Wi-Fi driver out of IRAM, 64-character hex passwords, the portal answering before the radio restarts, the setup AP on the router's channel, a scan no longer cancelling the portal's connect), all with their original authorship.
+- **[ingmiguelfernando/folloup-waveshare](https://github.com/ingmiguelfernando/folloup-waveshare)**: UTF-8 text rendering with Latin-1 glyphs (commit `c1265af`), and the Wi-Fi and setup-portal fixes adapted from `4111a83`, `c6e3a24`, `d1c8432` and `957a647` (Wi-Fi driver out of IRAM, 64-character hex passwords, the portal answering before the radio restarts, the setup AP on the router's channel, a scan no longer cancelling the portal's connect, a per-device setup AP password), all with their original authorship.
 - **[renjith100/folloup-sticky](https://github.com/renjith100/folloup-sticky/tree/waveshare-fixes)** (branch `waveshare-fixes`): the diagnosis and approach for PSRAM worker stacks and software AES (`54f8022`, `73ca44d`), reimplemented here for the AI services of this fork, and the playback worker on a PSRAM stack and the transcribe start log (`938a249`, `d91fbb4`, `1dc3ae5`, included with their original authorship).
 - **[mach1na/chroninkle](https://github.com/mach1na/chroninkle)**: the idea of partial-refresh navigation (`88022c8`), its research notes on this panel's waveforms, and the sleep fixes `651c4e1`, `d5da012` and `aeab123` (included with their original authorship), plus the synchronous lock paint idea from `cc45f78`.
 - **[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)** and **[Free-Ink/freeink-sdk](https://github.com/Free-Ink/freeink-sdk)**: the refresh policy and the Waveshare 3.97 HALF-refresh sequence used as reference; CrossPoint's SD card locations for custom sleep images, reused for the lock screen picture.
