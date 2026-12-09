@@ -1,0 +1,6 @@
+# Test build: remote screenshots, button presses and no auto-sleep over the USB console.
+# Layer it on top of the usual defaults, in its own build directory:
+#   ./scripts/idf.sh -B build-test -D SDKCONFIG=build-test/sdkconfig \
+#       -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.notas;sdkconfig.test" build
+# Then drive the board with scripts/folloup_serial.py (screenshot, key, awake, cmd).
+CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS=y

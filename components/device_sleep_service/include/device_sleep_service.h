@@ -49,6 +49,8 @@ enum class BlockerReason : uint8_t {
     // notas-voz: work that runs with no user input and would break across light sleep.
     kNetworkRequest,
     kUsbStorage,
+    // Test builds: the console's `awake on` keeps the USB console reachable.
+    kTestHold,
 };
 
 struct Settings {

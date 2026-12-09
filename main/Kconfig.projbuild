@@ -151,4 +151,14 @@ menu "Folloup Settings"
             sleep and light sleep are enabled, this value must be greater than
             or equal to the display sleep timeout.
 
+    config FOLLOWUP_SERIAL_TEST_HOOKS
+        bool "Remote test hooks on the USB console"
+        default n
+        help
+            Test builds only (sdkconfig.test). Adds the console commands `key`, which
+            presses a button through the same path as the hardware buttons, and `awake`,
+            which keeps the board out of auto-sleep (on by default here) so the USB
+            console stays reachable: light sleep drops the S3's USB link. The read-only
+            `screenshot` command is in every build. Host side: scripts/folloup_serial.py.
+
 endmenu

@@ -79,6 +79,10 @@ std::atomic<bool> s_wake_gesture_active = false;
 std::atomic<bool> s_wake_gesture_long_press = false;
 std::atomic<int64_t> s_wake_gesture_deadline_us = 0;
 std::atomic<bool> s_unlock_on_wake_requested = false;
+#if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
+// Test builds start held awake: light sleep drops the S3's USB link, and with it the console.
+std::atomic<bool> s_test_hold = true;
+#endif
 bool s_have_last_motion_sample = false;
 AccelSampleMg s_last_motion_sample = {};
 int64_t s_quiet_started_us = 0;
@@ -181,6 +185,12 @@ device_sleep_service::BlockerReason GetAutoSleepBlocker(void*)
     if (storage_service::IsUsbModeActive()) {
         return device_sleep_service::BlockerReason::kUsbStorage;
     }
+
+#if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
+    if (s_test_hold.load(std::memory_order_relaxed)) {
+        return device_sleep_service::BlockerReason::kTestHold;
+    }
+#endif
 
     if (display_service::IsRefreshInProgress()) {
         return device_sleep_service::BlockerReason::kDisplayRefresh;
@@ -859,5 +869,19 @@ void RequestUnlockOnWake()
 {
     s_unlock_on_wake_requested.store(true, std::memory_order_relaxed);
 }
+
+#if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
+void SetTestHold(bool hold)
+{
+    s_test_hold.store(hold, std::memory_order_relaxed);
+    ESP_LOGI(kTag, "Test hold %s: auto-sleep %s", hold ? "on" : "off",
+             hold ? "blocked" : "allowed");
+}
+
+bool IsTestHold()
+{
+    return s_test_hold.load(std::memory_order_relaxed);
+}
+#endif
 
 }  // namespace device_sleep_runtime

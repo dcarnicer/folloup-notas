@@ -1,9 +1,12 @@
+#include <algorithm>
 #include "button_service.h"
 
 #include <cstdint>
 
 #include "button_gpio.h"
 #include "esp_log.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "iot_button.h"
 #include "waveshare_board_config.h"
 
@@ -97,6 +100,36 @@ bool ToButtonEvent(button_event_t event, ButtonEvent* out_event)
     }
 }
 
+// Hands one event to the app, as the hardware buttons and the test console's injected
+// presses both do.
+void DispatchToApp(const ButtonContext& context, ButtonEvent app_event, uint32_t pressed_ms)
+{
+    const EventHandler handler = s_event_handler;
+    if (handler == nullptr) {
+        return;
+    }
+    // notas-voz: FN (rocker OK) has no double-click action, so report its tap on release
+    // (CrossPoint-style confirm) instead of waiting out the 180 ms double-click window:
+    // iot_button only emits SINGLE_CLICK once short_press_time has passed after the
+    // release. The library's own SINGLE/DOUBLE_CLICK for FN is dropped so a tap is
+    // never handled twice.
+    const bool click_on_release = context.id == ButtonId::kFunction;
+    if (click_on_release &&
+        (app_event == ButtonEvent::kSingleClick || app_event == ButtonEvent::kDoubleClick)) {
+        return;
+    }
+    ButtonEventInfo event_info = {};
+    event_info.button = context.id;
+    event_info.event = app_event;
+    event_info.pressed_ms = pressed_ms;
+    handler(event_info, s_event_handler_context);
+    if (click_on_release && app_event == ButtonEvent::kPressUp &&
+        pressed_ms < context.long_press_ms) {
+        event_info.event = ButtonEvent::kSingleClick;
+        handler(event_info, s_event_handler_context);
+    }
+}
+
 void ButtonEventCallback(void* button_handle, void* user_data)
 {
     const auto* context = static_cast<const ButtonContext*>(user_data);
@@ -112,28 +145,8 @@ void ButtonEventCallback(void* button_handle, void* user_data)
              static_cast<unsigned long>(pressed_ms));
 
     ButtonEvent app_event = ButtonEvent::kPressDown;
-    if (context != nullptr && s_event_handler != nullptr &&
-        ToButtonEvent(event, &app_event)) {
-        // notas-voz: FN (rocker OK) has no double-click action, so report its tap on release
-        // (CrossPoint-style confirm) instead of waiting out the 180 ms double-click window:
-        // iot_button only emits SINGLE_CLICK once short_press_time has passed after the
-        // release. The library's own SINGLE/DOUBLE_CLICK for FN is dropped so a tap is
-        // never handled twice.
-        const bool click_on_release = context->id == ButtonId::kFunction;
-        if (click_on_release && (app_event == ButtonEvent::kSingleClick ||
-                                 app_event == ButtonEvent::kDoubleClick)) {
-            return;
-        }
-        ButtonEventInfo event_info = {};
-        event_info.button = context->id;
-        event_info.event = app_event;
-        event_info.pressed_ms = pressed_ms;
-        s_event_handler(event_info, s_event_handler_context);
-        if (click_on_release && app_event == ButtonEvent::kPressUp &&
-            pressed_ms < context->long_press_ms) {
-            event_info.event = ButtonEvent::kSingleClick;
-            s_event_handler(event_info, s_event_handler_context);
-        }
+    if (context != nullptr && ToButtonEvent(event, &app_event)) {
+        DispatchToApp(*context, app_event, pressed_ms);
     }
 }
 
@@ -262,5 +275,61 @@ esp_err_t Resume()
     ESP_LOGI(kTag, "Button polling resumed");
     return ESP_OK;
 }
+
+#if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
+esp_err_t InjectGesture(ButtonId button, Gesture gesture, uint32_t hold_ms)
+{
+    if (!s_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const ButtonContext* context = nullptr;
+    for (const ButtonContext& candidate : s_buttons) {
+        if (candidate.id == button) {
+            context = &candidate;
+        }
+    }
+    if (context == nullptr) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    // The event order iot_button produces for each gesture; the gaps let the app's own
+    // dispatcher run between events, as it does for a real press.
+    constexpr uint32_t kTapMs = 80;
+    const auto wait = [](uint32_t ms) { vTaskDelay(pdMS_TO_TICKS(ms)); };
+    ESP_LOGI(kTag, "Injected %s gesture=%d hold_ms=%lu", context->label,
+             static_cast<int>(gesture), static_cast<unsigned long>(hold_ms));
+    switch (gesture) {
+        case Gesture::kClick:
+            DispatchToApp(*context, ButtonEvent::kPressDown, 0);
+            wait(kTapMs);
+            DispatchToApp(*context, ButtonEvent::kPressUp, kTapMs);
+            wait(kShortPressMs + 20);
+            DispatchToApp(*context, ButtonEvent::kSingleClick, kTapMs);
+            return ESP_OK;
+        case Gesture::kDoubleClick:
+            DispatchToApp(*context, ButtonEvent::kPressDown, 0);
+            wait(kTapMs);
+            DispatchToApp(*context, ButtonEvent::kPressUp, kTapMs);
+            wait(kTapMs);
+            DispatchToApp(*context, ButtonEvent::kPressDown, 0);
+            wait(kTapMs);
+            DispatchToApp(*context, ButtonEvent::kPressUp, kTapMs);
+            wait(kShortPressMs + 20);
+            DispatchToApp(*context, ButtonEvent::kDoubleClick, kTapMs);
+            return ESP_OK;
+        case Gesture::kLongPress: {
+            const uint32_t held_ms = std::max<uint32_t>(hold_ms, context->long_press_ms + 50);
+            DispatchToApp(*context, ButtonEvent::kPressDown, 0);
+            wait(context->long_press_ms);
+            DispatchToApp(*context, ButtonEvent::kLongPressStart, context->long_press_ms);
+            wait(held_ms - context->long_press_ms);
+            DispatchToApp(*context, ButtonEvent::kLongPressUp, held_ms);
+            DispatchToApp(*context, ButtonEvent::kPressUp, held_ms);
+            return ESP_OK;
+        }
+    }
+    return ESP_ERR_INVALID_ARG;
+}
+#endif
 
 }  // namespace button_service

@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 namespace button_service {
 
@@ -57,6 +58,18 @@ void SetEventHandler(EventHandler handler, void* context);
 // ever replayed.
 esp_err_t Suspend();
 esp_err_t Resume();
+
+#if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
+// Test builds: plays one gesture through the same path as a hardware press (the app's
+// handler, FN's click-on-release included). Blocks the caller for the gesture's length;
+// `hold_ms` only applies to kLongPress (at least the key's long-press threshold).
+enum class Gesture {
+    kClick,
+    kDoubleClick,
+    kLongPress,
+};
+esp_err_t InjectGesture(ButtonId button, Gesture gesture, uint32_t hold_ms = 0);
+#endif
 
 }  // namespace button_service
 

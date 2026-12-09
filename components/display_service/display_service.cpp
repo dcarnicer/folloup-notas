@@ -1708,4 +1708,26 @@ bool IsRefreshInProgress()
     return s_refresh_in_progress.load(std::memory_order_relaxed);
 }
 
+size_t RawFramebufferSize()
+{
+    return WAVESHARE_EPD_BUFFER_LEN;
+}
+
+esp_err_t CopyRawFramebuffer(uint8_t* out, size_t len)
+{
+    if (out == nullptr || len != WAVESHARE_EPD_BUFFER_LEN) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (!s_initialized) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    std::lock_guard<std::mutex> lock(s_panel_mutex);
+    const uint8_t* framebuffer = Panel().framebuffer();
+    if (framebuffer == nullptr) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    std::memcpy(out, framebuffer, len);
+    return ESP_OK;
+}
+
 }  // namespace display_service

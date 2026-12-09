@@ -201,6 +201,33 @@ This fork includes a startup memory fix: the retained 48 KB display image lives
 in PSRAM, leaving internal RAM for Wi-Fi and task stacks. The live image and SPI
 DMA staging buffer remain in internal RAM.
 
+## Remote testing
+
+As with CrossPoint's test builds, the board can be driven from a computer over its USB
+console with [`scripts/folloup_serial.py`](scripts/folloup_serial.py):
+
+```sh
+python scripts/folloup_serial.py screenshot /tmp/screen.png   # any build
+python scripts/folloup_serial.py key boot                     # test build: BOOT tap
+python scripts/folloup_serial.py key fn long 3000             # test build: rocker held 3 s
+python scripts/folloup_serial.py awake off                    # test build: let it sleep
+python scripts/folloup_serial.py cmd status
+```
+
+`screenshot` is in every build. Pressing buttons (`key boot|fn|up|down
+[click|double|long [ms]]`) and `awake [on|off]` need the test build, which layers
+[`sdkconfig.test`](sdkconfig.test) on the usual defaults in its own build directory:
+
+```sh
+./scripts/idf.sh -B build-test -D SDKCONFIG=build-test/sdkconfig \
+    -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.notas;sdkconfig.test" build
+```
+
+The test build starts held awake (`awake on`): light sleep drops the S3's USB link and the
+console with it, so an ordinary build cannot be reached while it sleeps. Run the script
+with a Python that has pyserial (the ESP-IDF environment does); it finds the board by its
+USB serial number and opens the port without resetting it.
+
 ## Credits and license
 
 This firmware is GPL-3.0, like the project it derives from. It stands on the work of:

@@ -1,8 +1,13 @@
 #include "device_console.h"
 
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include "button_service.h"
+#include "device_sleep_runtime.h"
+#include "display_service.h"
 #include "esp_console.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -89,6 +94,96 @@ int ForgetNetwork(int argc, char** argv)
     puts(forgotten ? "Forgotten" : "Not a saved network");
     return forgotten ? 0 : 1;
 }
+// Prints the panel framebuffer as "SS <offset> <base64>" lines (48 bytes each) between
+// SCREENSHOT_START and SCREENSHOT_END, so log lines from other tasks that land in between
+// can be told apart. scripts/folloup_serial.py turns it into a PNG.
+int Screenshot(int, char**)
+{
+    const size_t size = display_service::RawFramebufferSize();
+    auto* buffer = static_cast<uint8_t*>(heap_caps_malloc(size, MALLOC_CAP_SPIRAM));
+    if (buffer == nullptr) {
+        puts("SCREENSHOT_ERR no memory");
+        return 1;
+    }
+    const esp_err_t err = display_service::CopyRawFramebuffer(buffer, size);
+    if (err != ESP_OK) {
+        heap_caps_free(buffer);
+        printf("SCREENSHOT_ERR %s\n", esp_err_to_name(err));
+        return 1;
+    }
+    static constexpr char kAlphabet[] =
+        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    constexpr size_t kChunk = 48;
+    printf("SCREENSHOT_START:%dx%d:%u\n", 800, 480, static_cast<unsigned>(size));
+    char line[96];
+    for (size_t offset = 0; offset < size; offset += kChunk) {
+        const size_t count = size - offset < kChunk ? size - offset : kChunk;
+        size_t out = 0;
+        for (size_t i = 0; i < count; i += 3) {
+            const uint32_t b0 = buffer[offset + i];
+            const uint32_t b1 = i + 1 < count ? buffer[offset + i + 1] : 0;
+            const uint32_t b2 = i + 2 < count ? buffer[offset + i + 2] : 0;
+            const uint32_t triple = (b0 << 16) | (b1 << 8) | b2;
+            line[out++] = kAlphabet[(triple >> 18) & 0x3F];
+            line[out++] = kAlphabet[(triple >> 12) & 0x3F];
+            line[out++] = i + 1 < count ? kAlphabet[(triple >> 6) & 0x3F] : '=';
+            line[out++] = i + 2 < count ? kAlphabet[triple & 0x3F] : '=';
+        }
+        line[out] = '\0';
+        printf("SS %u %s\n", static_cast<unsigned>(offset), line);
+    }
+    puts("SCREENSHOT_END");
+    heap_caps_free(buffer);
+    return 0;
+}
+#if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
+int Key(int argc, char** argv)
+{
+    if (argc < 2 || argc > 4) {
+        puts("Usage: key boot|fn|up|down [click|double|long [ms]]");
+        return 1;
+    }
+    button_service::ButtonId button;
+    if (std::strcmp(argv[1], "boot") == 0 || std::strcmp(argv[1], "action") == 0) {
+        button = button_service::ButtonId::kAction;
+    } else if (std::strcmp(argv[1], "fn") == 0 || std::strcmp(argv[1], "ok") == 0) {
+        button = button_service::ButtonId::kFunction;
+    } else if (std::strcmp(argv[1], "up") == 0) {
+        button = button_service::ButtonId::kUp;
+    } else if (std::strcmp(argv[1], "down") == 0) {
+        button = button_service::ButtonId::kDown;
+    } else {
+        puts("KEY_ERR unknown button");
+        return 1;
+    }
+    button_service::Gesture gesture = button_service::Gesture::kClick;
+    if (argc >= 3) {
+        if (std::strcmp(argv[2], "double") == 0) {
+            gesture = button_service::Gesture::kDoubleClick;
+        } else if (std::strcmp(argv[2], "long") == 0) {
+            gesture = button_service::Gesture::kLongPress;
+        } else if (std::strcmp(argv[2], "click") != 0) {
+            puts("KEY_ERR unknown gesture");
+            return 1;
+        }
+    }
+    const uint32_t hold_ms = argc == 4 ? static_cast<uint32_t>(std::strtoul(argv[3], nullptr, 10)) : 0;
+    const esp_err_t err = button_service::InjectGesture(button, gesture, hold_ms);
+    printf(err == ESP_OK ? "KEY_OK\n" : "KEY_ERR %s\n", esp_err_to_name(err));
+    return err == ESP_OK ? 0 : 1;
+}
+int Awake(int argc, char** argv)
+{
+    if (argc == 2 && (std::strcmp(argv[1], "on") == 0 || std::strcmp(argv[1], "off") == 0)) {
+        device_sleep_runtime::SetTestHold(std::strcmp(argv[1], "on") == 0);
+    } else if (argc != 1) {
+        puts("Usage: awake [on|off]");
+        return 1;
+    }
+    printf("AWAKE %s\n", device_sleep_runtime::IsTestHold() ? "on" : "off");
+    return 0;
+}
+#endif
 int Check(int, char**)
 {
     puts(local_ai_service::BeginAuthentication() ? "Server check queued" : "Check Wi-Fi/settings, or wait for the current check");
@@ -179,6 +274,11 @@ esp_err_t Init()
         {"notas", "Write Markdown notes for transcripts: notas [todas]", Notes},
         {"capture-test", "Record, save and transcribe five seconds from the microphone", Capture},
         {"log", "Set runtime logging: log TAG LEVEL (0-5)", Log},
+        {"screenshot", "Print the screen as base64 (scripts/folloup_serial.py screenshot)", Screenshot},
+#if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
+        {"key", "Test build: press a button: key boot|fn|up|down [click|double|long [ms]]", Key},
+        {"awake", "Test build: keep the board out of auto-sleep: awake [on|off]", Awake},
+#endif
     };
     for (const auto& item : commands) {
         esp_console_cmd_t command = {};

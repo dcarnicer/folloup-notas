@@ -146,6 +146,11 @@ esp_err_t WakeDisplay();
 esp_err_t WakeDisplayToScreen(ScreenId screen, RefreshMode refresh_mode = RefreshMode::kFull);
 esp_err_t RecoverAfterLightSleep();
 bool IsRefreshInProgress();
+// notas-voz: copies the panel framebuffer as last drawn (raw panel layout: WAVESHARE_EPD_WIDTH x
+// WAVESHARE_EPD_HEIGHT, 1 bpp, MSB first, a set bit is white), waiting for any refresh in
+// progress. `len` must be RawFramebufferSize(). For the console's `screenshot` command.
+size_t RawFramebufferSize();
+esp_err_t CopyRawFramebuffer(uint8_t* out, size_t len);
 
 }  // namespace display_service
 

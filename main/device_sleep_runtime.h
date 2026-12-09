@@ -5,6 +5,7 @@
 
 #include "button_service.h"
 #include "esp_err.h"
+#include "sdkconfig.h"
 
 namespace device_sleep_runtime {
 
@@ -41,6 +42,12 @@ bool ConsumeWakeOnlyPowerButtonEvent(const button_service::ButtonEventInfo& even
 // wake source, such as the ACTION button also being a light-sleep wake source -- skips
 // straight past the lock screen.
 void RequestUnlockOnWake();
+
+#if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
+// Test builds: while on (the default there), auto-sleep is blocked so the USB console stays up.
+void SetTestHold(bool hold);
+bool IsTestHold();
+#endif
 
 }  // namespace device_sleep_runtime
 
