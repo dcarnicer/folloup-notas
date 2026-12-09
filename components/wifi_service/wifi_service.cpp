@@ -1081,8 +1081,9 @@ void InitializeStack()
 
 bool QueueTransition(TransitionRequest request)
 {
-    // A direct request supersedes any still-pending deferred one.
-    if (s_deferred_transition_timer != nullptr) {
+    // A new radio transition supersedes a pending deferred connect; a scan does not,
+    // or opening the Wi-Fi page would silently drop the portal's connect request.
+    if (s_deferred_transition_timer != nullptr && request != TransitionRequest::kStartScan) {
         (void)esp_timer_stop(s_deferred_transition_timer);
     }
     if (s_transition_queue == nullptr) {

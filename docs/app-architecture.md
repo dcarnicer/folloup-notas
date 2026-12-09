@@ -825,9 +825,9 @@ current backend intentionally exposes JSON/form endpoints only; it does not
 embed the old portal UI and does not add DNS captive-portal redirection.
 
 `POST /api/configure` answers before the radio restarts: the station start is
-deferred 2 s so the phone receives the response before the AP drops. Any later
-transition supersedes that pending connect. While the
-station connects, the setup AP runs on the target network's channel when the
+deferred 2 s so the phone receives the response before the AP drops. A later
+radio transition supersedes that pending connect; a network scan does not. While
+the station connects, the setup AP runs on the target network's channel when the
 last scan saw it, so a phone on the AP is not dropped by a channel hop.
 
 Current Wi-Fi backend routes:

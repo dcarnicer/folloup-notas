@@ -82,7 +82,7 @@ void SetAccessPointEnabled(bool enabled);
 void EnterAccessPointMode();
 // Queues the station connection. `start_delay_ms` defers the radio restart so a caller
 // (the captive portal) can finish writing an HTTP response before the AP drops; the
-// deferred start is cancelled if another transition is queued first.
+// deferred start is cancelled if another radio transition (not a scan) is queued first.
 bool ConnectToNetwork(const std::string& ssid, const std::string& password,
                       bool save_on_success = true, uint32_t start_delay_ms = 0);
 bool DisconnectFromNetwork(bool clear_saved_credentials = true);
