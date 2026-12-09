@@ -659,17 +659,31 @@ Credentials ResolveStationCredentialsLocked()
     return s_saved_networks.empty() ? Credentials{} : s_saved_networks.front();
 }
 
+// The blocking scan below does post WIFI_EVENT_SCAN_DONE. If HandleScanDoneEvent read the
+// records first (esp_wifi_scan_get_ap_records hands them over and frees the driver's list), the
+// selection found an empty list and fell back to the last network used even with others in range
+// (09/12: the phone hotspot was off and two saved networks at -41 dBm were ignored). While this is
+// in the future, HandleScanDoneEvent leaves the records alone; the grace covers a late event.
+std::atomic<int64_t> s_selection_scan_until_us{0};
+constexpr int64_t kSelectionScanEventGraceUs = 2 * 1000 * 1000;
+
+bool IsSelectionScanEvent()
+{
+    return esp_timer_get_time() < s_selection_scan_until_us.load(std::memory_order_relaxed);
+}
+
 // Scans once and returns the saved network heard with the strongest signal, or `fallback`
 // (the most recently used) when none is in range. Runs on the transition worker after
-// esp_wifi_start() and before esp_wifi_connect(), so no user scan can overlap it. A blocking
-// scan raises no WIFI_EVENT_SCAN_DONE (ESP-IDF Wi-Fi guide), so HandleScanDoneEvent and the
-// user-facing scan snapshot never see it.
+// esp_wifi_start() and before esp_wifi_connect(), so no user scan can overlap it; its
+// SCAN_DONE is kept away from HandleScanDoneEvent and the user-facing scan snapshot.
 Credentials ChooseStrongestSavedNetwork(const std::vector<Credentials>& saved,
                                         const Credentials& fallback)
 {
     wifi_scan_config_t scan_config = {};
+    s_selection_scan_until_us.store(INT64_MAX, std::memory_order_relaxed);
     const esp_err_t err = esp_wifi_scan_start(&scan_config, true);
     if (err != ESP_OK) {
+        s_selection_scan_until_us.store(0, std::memory_order_relaxed);
         ESP_LOGW(kTag, "Saved-network scan failed: %s; trying %s", esp_err_to_name(err),
                  fallback.ssid.c_str());
         return fallback;
@@ -682,6 +696,8 @@ Credentials ChooseStrongestSavedNetwork(const std::vector<Credentials>& saved,
         (void)esp_wifi_clear_ap_list();
         count = 0;
     }
+    s_selection_scan_until_us.store(esp_timer_get_time() + kSelectionScanEventGraceUs,
+                                    std::memory_order_relaxed);
 
     const Credentials* best = nullptr;
     int best_rssi = -1000;
@@ -1917,6 +1933,10 @@ void TransitionWorker(void*)
 
 void HandleScanDoneEvent(void* event_data)
 {
+    if (IsSelectionScanEvent()) {
+        ESP_LOGD(kTag, "SCAN_DONE of the saved-network scan; left to the selection");
+        return;
+    }
     if (s_scan_timeout_timer != nullptr) {
         CheckOrAbort(esp_timer_stop(s_scan_timeout_timer), "esp_timer_stop");
     }
