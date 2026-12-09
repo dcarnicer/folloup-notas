@@ -12,6 +12,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "lock_image_runtime.h"
 #include "status_bar_runtime.h"
 #include "ui_refresh_runtime.h"
 
@@ -29,6 +30,8 @@ display_service::ScreenId s_restore_screen = display_service::ScreenId::kHome;
 esp_timer_handle_t s_clock_timer = nullptr;
 uint32_t s_last_minute_key = UINT_MAX;
 epaper_ui::LockScreenState s_state = {};
+// notas-voz: the SD picture for the current lock, or nullptr for the clock.
+const uint8_t* s_background = nullptr;
 
 uint32_t BuildMinuteKey(time_t now)
 {
@@ -53,6 +56,7 @@ bool RebuildClockStateLocked(bool force)
     }
 
     epaper_ui::LockScreenState next = {};
+    next.background = s_background;
     if (now >= kMinValidEpoch) {
         std::tm local_tm = {};
         localtime_r(&now, &local_tm);
@@ -78,7 +82,8 @@ bool RebuildClockStateLocked(bool force)
             std::to_string(local_tm.tm_year + 1900);
     }
 
-    const bool changed = force || next.hour_text != s_state.hour_text ||
+    const bool changed = force || next.background != s_state.background ||
+                         next.hour_text != s_state.hour_text ||
                          next.minute_text != s_state.minute_text ||
                          next.weekday_text != s_state.weekday_text ||
                          next.date_text != s_state.date_text;
@@ -200,6 +205,10 @@ bool IsActive()
 
 esp_err_t Show()
 {
+    // notas-voz: pick this lock's picture first, outside the mutex: it reads the SD card.
+    const bool was_active = IsActive();
+    const uint8_t* background = was_active ? nullptr : lock_image_runtime::PrepareNext();
+
     epaper_ui::LockScreenState state = {};
     bool already_active = false;
     {
@@ -209,6 +218,7 @@ esp_err_t Show()
         }
         already_active = s_active;
         if (!s_active) {
+            s_background = background;
             const display_service::ScreenId current_screen = display_service::GetCurrentScreen();
             if (current_screen != display_service::ScreenId::kLockScreen) {
                 s_restore_screen = current_screen;

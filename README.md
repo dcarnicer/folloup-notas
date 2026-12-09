@@ -17,6 +17,7 @@ This is a personal fork for the Waveshare ESP32-S3-ePaper-3.97, built on the Fol
 - **Wi-Fi with several access points on one SSID:** retries the strongest AP and ignores weak ones, instead of falling back to a −86 dBm AP after the first WPA3 timeout.
 - **Buttons:** BOOT/PWR tap locks, rocker middle held 3 s opens the shutdown confirmation (PWR never reaches the ESP32 on this board).
 - **Sleep that actually happens** (the original model, fixed as [Chroninkle](https://github.com/mach1na/chroninkle) did on this board): locking puts the panel to sleep at once and ignores motion until a button press, so light sleep follows 30 min later; Wi-Fi is stopped for light sleep (it ran with power save off the whole time); BOOT/PWR wakes a locked board straight to the previous screen. See [Sleep](#sleep).
+- **Lock screen picture:** a BMP from the SD card instead of the clock, which stops while the panel sleeps; it shares CrossPoint's sleep images. See [Lock screen picture](#lock-screen-picture).
 
 See [Credits and license](#credits-and-license).
 
@@ -130,7 +131,8 @@ made on this same board:
   wakes the board where it was, reconnecting Wi-Fi.
 - **Locking** (BOOT/PWR tap) paints the lock screen and puts the panel to sleep at once; while
   locked, motion neither wakes it nor resets the countdown, so light sleep follows 30 min after
-  locking (`aeab123`). The lock screen clock stops while the panel sleeps.
+  locking (`aeab123`). The lock screen clock stops while the panel sleeps, so a picture from the
+  SD card replaces it when there is one (see below).
 - **Waking a locked board with BOOT/PWR** unlocks it straight to the previous screen in one
   refresh. Other buttons only wake it to the lock screen.
 - Sleep waits for recording, saving, playback, transcription, summaries, the Markdown note worker,
@@ -139,6 +141,21 @@ made on this same board:
   while any PMIC interrupt is pending, which would end light sleep at once.
 
 Without locking, the countdown depends on the IMU staying still; vibrations reset it.
+
+## Lock screen picture
+
+The lock screen shows a picture from the SD card, with the battery and Wi-Fi row on top, and
+falls back to the clock when there is none. FolloUp looks for, in order:
+
+1. `bloqueo/*.bmp`: FolloUp's own folder.
+2. `sleep.bmp`, then `.sleep/*.bmp` and `sleep/*.bmp`: CrossPoint's custom sleep images, so the
+   pictures already on the card for CrossPoint work here too.
+
+With several pictures, each lock picks a different one at random. Pictures are uncompressed BMP
+at 1, 2, 4, 8, 16, 24 or 32 bits per pixel, up to 4 megapixels. They are fitted to the 480 x 800
+screen without cropping (white margins), landscape ones turned to portrait, and dithered to black
+and white, so 480 x 800 portrait BMPs look best. A file that cannot be read is skipped. Reading a
+480 x 800 picture adds a fraction of a second to locking.
 
 ## Product Value Summary
 
@@ -188,8 +205,8 @@ This firmware is GPL-3.0, like the project it derives from. It stands on the wor
 - **[ALXV Labs — alxv2016/folloup-sticky](https://github.com/alxv2016/folloup-sticky)** (branch `folloup-waveshare`): the original Followup firmware, UI, drivers and Waveshare port. GPL-3.0.
 - **[alexkibler/folloup-sticky](https://github.com/alexkibler/folloup-sticky/tree/codex/waveshare-local-ai)** (branch `codex/waveshare-local-ai`): the configurable local-AI service this fork evolved from, and the startup memory fix.
 - **[ingmiguelfernando/folloup-waveshare](https://github.com/ingmiguelfernando/folloup-waveshare)**: UTF-8 text rendering with Latin-1 glyphs (commit `c1265af`, included with its original authorship).
-- **[renjith100/folloup-sticky](https://github.com/renjith100/folloup-sticky/tree/waveshare-fixes)** (branch `waveshare-fixes`): the diagnosis and approach for PSRAM worker stacks and software AES (`54f8022`, `73ca44d`), reimplemented here for the AI services of this fork.
+- **[renjith100/folloup-sticky](https://github.com/renjith100/folloup-sticky/tree/waveshare-fixes)** (branch `waveshare-fixes`): the diagnosis and approach for PSRAM worker stacks and software AES (`54f8022`, `73ca44d`), reimplemented here for the AI services of this fork, and the playback worker on a PSRAM stack and the transcribe start log (`938a249`, `d91fbb4`, `1dc3ae5`, included with their original authorship).
 - **[mach1na/chroninkle](https://github.com/mach1na/chroninkle)**: the idea of partial-refresh navigation (`88022c8`), its research notes on this panel's waveforms, and the sleep fixes `651c4e1`, `d5da012` and `aeab123` (included with their original authorship), plus the synchronous lock paint idea from `cc45f78`.
-- **[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)** and **[Free-Ink/freeink-sdk](https://github.com/Free-Ink/freeink-sdk)**: the refresh policy and the Waveshare 3.97 HALF-refresh sequence used as reference.
+- **[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)** and **[Free-Ink/freeink-sdk](https://github.com/Free-Ink/freeink-sdk)**: the refresh policy and the Waveshare 3.97 HALF-refresh sequence used as reference; CrossPoint's SD card locations for custom sleep images, reused for the lock screen picture.
 - **[Forrest404/forrest-notes](https://github.com/Forrest404/forrest-notes)** (MIT): the idea and shape of the AI-cleaned Markdown note.
 - **[Waveshare](https://github.com/waveshareteam/ESP32-S3-ePaper-3.97)** and **[78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)**: board documentation and examples used to understand the hardware.

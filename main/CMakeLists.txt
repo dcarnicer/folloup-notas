@@ -5,6 +5,7 @@ idf_component_register(SRCS "onboarding_page_runtime.cpp" "onboarding_page_inter
                             "footer_runtime.cpp"
                             "input_focus_runtime.cpp"
                             "lock_screen_runtime.cpp"
+                            "lock_image_runtime.cpp"
                             "overlay_runtime.cpp"
                             "power_key_runtime.cpp"
                             "wifi_page_coordinator.cpp"

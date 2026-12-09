@@ -368,6 +368,38 @@ void DrawLockScreenStatusRow(uint8_t* framebuffer,
     }
 }
 
+void DrawPortraitBitmap(uint8_t* framebuffer,
+                        int raw_width,
+                        int raw_height,
+                        int portrait_width,
+                        int portrait_height,
+                        const uint8_t* bits)
+{
+    // The panel was cleared to white before drawing, so only black pixels are set.
+    const int stride = (portrait_width + 7) / 8;
+    for (int y = 0; y < portrait_height; ++y) {
+        const uint8_t* row = bits + static_cast<size_t>(y) * stride;
+        for (int byte_x = 0; byte_x < stride; ++byte_x) {
+            const uint8_t byte = row[byte_x];
+            if (byte == 0) {
+                continue;
+            }
+            for (int bit = 0; bit < 8; ++bit) {
+                if ((byte & (0x80U >> bit)) != 0) {
+                    DrawPortraitPixel(framebuffer,
+                                      raw_width,
+                                      raw_height,
+                                      portrait_width,
+                                      portrait_height,
+                                      byte_x * 8 + bit,
+                                      y,
+                                      true);
+                }
+            }
+        }
+    }
+}
+
 std::string_view SafeText(const std::string& text, std::string_view fallback)
 {
     return text.empty() ? fallback : std::string_view(text);
@@ -384,6 +416,24 @@ void DrawLockScreen(uint8_t* framebuffer,
                     const StatusBarState& status_state)
 {
     if (framebuffer == nullptr) {
+        return;
+    }
+
+    if (state.background != nullptr) {
+        // notas-voz: a picture from the SD card replaces the clock, which would stop at the
+        // minute the panel went to sleep. The status row is outlined, so it reads over it.
+        DrawPortraitBitmap(framebuffer,
+                           raw_width,
+                           raw_height,
+                           portrait_width,
+                           portrait_height,
+                           state.background);
+        DrawLockScreenStatusRow(framebuffer,
+                                raw_width,
+                                raw_height,
+                                portrait_width,
+                                portrait_height,
+                                status_state);
         return;
     }
 
