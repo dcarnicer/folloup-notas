@@ -17,6 +17,15 @@ menu "Folloup Settings"
             passphrase; anything outside 8..63 characters falls back to an open
             AP with a warning.
 
+    config FOLLOWUP_SHTC3_TEMPERATURE_OFFSET_TENTHS
+        int "SHTC3 temperature offset (tenths of a degree C)"
+        range -200 200
+        default 0
+        help
+            Added to every SHTC3 reading. The sensor sits next to the ESP32-S3
+            and the charger, so it tends to read warm; e.g. -25 subtracts 2.5 C.
+            Calibrate against a reference thermometer.
+
     config FOLLOWUP_WIFI_STA_SSID
         string "Built-in Wi-Fi SSID"
         default ""
