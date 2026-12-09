@@ -1400,6 +1400,13 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
              ButtonIdName(event.button), ButtonEventName(event.event),
              static_cast<unsigned long>(event.pressed_ms));
 
+    // notas-voz: the press that wakes a sleeping display or board only wakes it. This has to come
+    // before the BOOT lock toggle below: otherwise the wake tap's trailing SINGLE_CLICK unlocks
+    // and at once locks again (a new lock picture each time), and the board never stays awake.
+    if (device_sleep_runtime::ConsumeWakeOnlyPowerButtonEvent(event)) {
+        return;
+    }
+
     // notas-voz: BOOT/PWR short press locks and unlocks the screen, like an e-reader's power key (on
     // this board PWR shares GPIO0 with BOOT, and its short press otherwise just duplicated the
     // wheel). Holding it still records. With an input-capturing overlay open (select list, keyboard,
@@ -1471,10 +1478,6 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
         xTaskNotifyGive(s_shutdown_task);
     }
     if (overlay_result.consumed) {
-        return;
-    }
-
-    if (device_sleep_runtime::ConsumeWakeOnlyPowerButtonEvent(event)) {
         return;
     }
 
