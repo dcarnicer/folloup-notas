@@ -679,11 +679,12 @@ bool SubmitTagSelection(int selected_index)
              save_result.metadata_path.empty() ? "<none>" : save_result.metadata_path.c_str(),
              save_result.error_code.empty() ? "<none>" : save_result.error_code.c_str());
 
-    const bool should_transcribe = save_result.clip_saved && local_ai_service::GetSnapshot().runtime.transcription_ready;
+    const bool local_ai_ready = local_ai_service::GetSnapshot().runtime.transcription_ready;
+    const bool should_transcribe = save_result.clip_saved && local_ai_ready;
     ESP_LOGI(kTag,
              "Transcription decision: clip_saved=%d local_ai_ready=%d should_transcribe=%d",
              save_result.clip_saved ? 1 : 0,
-             local_ai_service::GetSnapshot().runtime.transcription_ready ? 1 : 0,
+             local_ai_ready ? 1 : 0,
              should_transcribe ? 1 : 0);
 
     {
@@ -729,6 +730,9 @@ bool SubmitTagSelection(int selected_index)
         if (save_result.clip_saved && !save_result.error_code.empty()) {
             // Keep the saved result but surface the archive warning.
             s_snapshot.last_error_message = save_result.error_message;
+        } else if (save_result.clip_saved && !local_ai_ready) {
+            s_snapshot.last_error_code = "local_ai_not_ready";
+            s_snapshot.last_error_message = "Local AI transcription not ready; transcription skipped";
         } else if (save_result.clip_saved) {
             s_snapshot.last_error_code.clear();
             s_snapshot.last_error_message.clear();
