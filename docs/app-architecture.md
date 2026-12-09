@@ -96,7 +96,7 @@ onboarding, and a set of feature pages plus overlays) built on:
 - A `task_config` component that owns the app-created FreeRTOS task priority
   and core-affinity mapping.
 The board carries an SHTC3 temperature/humidity sensor on the shared sensor I2C
-bus. It is not driven by any component today.
+bus, driven by `components/shtc3` and `components/shtc3_service` (see below).
 
 This board has no touch controller — input is entirely buttons. Some widget code
 still carries `kTouch*` hit-slop constants and a `kTouchContact` feedback cue
@@ -956,7 +956,7 @@ and are composed here.
   D0 `GPIO_NUM_15`, D1 `GPIO_NUM_7`, D2 `GPIO_NUM_8`, D3 `GPIO_NUM_18`
 - shared sensor I2C: SDA `GPIO_NUM_41`, SCL `GPIO_NUM_42` — carries the AXP2101
   PMIC (`0x34`), the QMI8658 IMU, the PCF85063 RTC, the ES8311 codec control
-  interface, and an SHTC3 that nothing drives
+  interface, and the SHTC3 (`0x70`)
 - PMIC interrupt: `GPIO_NUM_38`
 - ES8311 audio over I2S0: MCLK `GPIO_NUM_13`, BCLK `GPIO_NUM_14`, WS
   `GPIO_NUM_47`, DIN `GPIO_NUM_21`, DOUT `GPIO_NUM_48`
@@ -1444,6 +1444,21 @@ The IMU shares the sensor I2C bus with the PMIC and RTC. Auto-sleep
 intentionally polls rather than attaching an interrupt, so there is no shared
 interrupt line to coordinate.
 
+### `components/shtc3` and `components/shtc3_service`
+
+Temperature and humidity from the onboard SHTC3 (from ingmiguel `701d2aa`,
+`16481a5`, `957a647`). The driver speaks Sensirion's 16-bit commands with CRC-8
+checks and puts the sensor to sleep between measurements. A NACK on the shared bus
+(`ESP_ERR_INVALID_STATE`) is retried after a short back-off, and every wait is
+rounded up to whole ticks plus one: at `CONFIG_FREERTOS_HZ=100`, `pdMS_TO_TICKS(15)`
+is a single tick, the read then arrived before the measurement (up to 12.1 ms)
+finished, and every poll failed.
+
+`shtc3_service` polls every 30 s from its own task and caches the reading, so the
+UI never waits on I2C. Settings shows it in the Environment row. The sensor sits
+next to the SoC and the charger and reads warm;
+`CONFIG_FOLLOWUP_SHTC3_TEMPERATURE_OFFSET_TENTHS` adds a fixed correction.
+
 ## Hardware Notes
 
 - Main controller: `ESP32-S3R8`, dual-core Xtensa LX7 up to 240 MHz.
@@ -1453,7 +1468,7 @@ interrupt line to coordinate.
   - PCF85063 RTC at `0x51`
   - QMI8658 IMU
   - ES8311 codec control interface
-  - SHTC3 temperature/humidity, present but not driven by any component
+  - SHTC3 temperature/humidity at `0x70` (`shtc3_service`)
 - Neither I2C pin is a strapping pin, so the bus can be created during early
   startup without affecting boot mode.
 - Buttons are all active-low to GND: `ACTION`/BOOT on `GPIO0`, rocker up on

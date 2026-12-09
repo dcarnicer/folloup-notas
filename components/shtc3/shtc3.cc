@@ -27,6 +27,17 @@ constexpr int kMeasurementAttempts = 2;
 constexpr int kBusyRetries = 3;
 constexpr uint32_t kBusyRetryDelayMs = 25;
 
+// pdMS_TO_TICKS rounds down: at CONFIG_FREERTOS_HZ=100 a 15 ms wait became one tick, which
+// can end almost at once, so the read came before the measurement (up to 12.1 ms) finished and
+// the sensor NACKed it (ESP_ERR_INVALID_STATE on every poll). Round up and add a tick so the
+// wait is never shorter than asked.
+void DelayAtLeastMs(uint32_t ms)
+{
+    const TickType_t ticks =
+        static_cast<TickType_t>((static_cast<uint64_t>(ms) * configTICK_RATE_HZ + 999) / 1000) + 1;
+    vTaskDelay(ticks);
+}
+
 // Sensirion CRC-8: polynomial 0x31, init 0xFF, no reflection, no final XOR.
 uint8_t Crc8(const uint8_t* data, size_t length)
 {
@@ -81,7 +92,7 @@ esp_err_t Shtc3::Initialize(bool log_failures)
         }
         return err;
     }
-    vTaskDelay(pdMS_TO_TICKS(kSoftResetDelayMs));
+    DelayAtLeastMs(kSoftResetDelayMs);
 
     uint16_t identity = 0;
     err = ReadIdentity(&identity, log_failures);
@@ -166,17 +177,17 @@ esp_err_t Shtc3::ReadMeasurement(float* out_temperature_c, float* out_humidity_r
             if (err != ESP_ERR_INVALID_STATE) {
                 break;
             }
-            vTaskDelay(pdMS_TO_TICKS(kBusyRetryDelayMs));
+            DelayAtLeastMs(kBusyRetryDelayMs);
         }
         if (err == ESP_OK) {
-            vTaskDelay(pdMS_TO_TICKS(kMeasureDelayMs));
+            DelayAtLeastMs(kMeasureDelayMs);
             err = ReadRawMeasurement(&raw_temperature, &raw_humidity);
         }
         (void)Sleep();
         if (err == ESP_OK) {
             break;
         }
-        vTaskDelay(pdMS_TO_TICKS(kBusyRetryDelayMs));
+        DelayAtLeastMs(kBusyRetryDelayMs);
     }
     if (err != ESP_OK) {
         ESP_LOGW(kTag, "Measurement failed: %s", esp_err_to_name(err));
