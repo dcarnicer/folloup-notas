@@ -337,8 +337,10 @@ void ConfigureStationConfig(const Credentials& credentials, wifi_config_t* confi
     }
 
     *config = {};
-    strlcpy(reinterpret_cast<char*>(config->sta.ssid), credentials.ssid.c_str(),
-            sizeof(config->sta.ssid));
+    // A 32-byte SSID fills the field with no NUL (the driver takes it that way); strlcpy
+    // would drop its last character, as it did for 64-char hex passwords below.
+    memcpy(config->sta.ssid, credentials.ssid.data(),
+           std::min(credentials.ssid.size(), sizeof(config->sta.ssid)));
     // A 64-char password is a raw hex PSK and fills the field with no NUL; strlcpy would drop a char.
     memcpy(config->sta.password, credentials.password.data(),
            std::min(credentials.password.size(), sizeof(config->sta.password)));

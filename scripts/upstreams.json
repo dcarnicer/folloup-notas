@@ -61,7 +61,7 @@
       "url": "https://github.com/ingmiguelfernando/folloup-waveshare",
       "branch": "folloup-waveshare",
       "baseline": "c4e0b61",
-      "reviewed": "2026-12-09: Latin-1 glyphs c1265af ported; Wi-Fi and portal fixes under review. Book and Bible readers, SHTC3, OTA and CI not ported.",
+      "reviewed": "2026-12-09: Latin-1 glyphs c1265af ported; Wi-Fi and portal fixes from eb113b9, 4111a83, c6e3a24, d1c8432 and the scan-safe connect of 957a647 adapted (setup AP stays open unless FOLLOWUP_WIFI_AP_PASSWORD is set). Not ported: per-device AP password, USB-storage SD timing fix (eb113b9), book and Bible readers, SHTC3, OTA, CI.",
       "role": "Waveshare fork with Spanish text, readers and portal fixes"
     }
   ]
