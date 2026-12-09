@@ -993,10 +993,34 @@ esp_err_t HandlePortalStatus(httpd_req_t* request)
                                             true));
 }
 
+// The portal's first request of a scan carries `fresh=1`: it starts a new scan unless one is
+// running, instead of answering with the last finished one (notas-voz: the Scan button
+// otherwise never scanned again, so a network switched on later, such as a phone hotspot,
+// never showed up). The polls that follow omit it and read the result.
+bool PortalScanRequestsFresh(httpd_req_t* request)
+{
+    char query[32] = {};
+    char value[8] = {};
+    return httpd_req_get_url_query_str(request, query, sizeof(query)) == ESP_OK &&
+           httpd_query_key_value(query, "fresh", value, sizeof(value)) == ESP_OK &&
+           std::strcmp(value, "1") == 0;
+}
+
 esp_err_t HandlePortalScan(httpd_req_t* request)
 {
     const UiState ui_state = GetUiState();
     const ScanSnapshot snapshot = GetScanSnapshot();
+    if (snapshot.state != ScanState::kRunning && PortalScanRequestsFresh(request)) {
+        if (!StartNetworkScan()) {
+            return SendJsonResponse(request, 500,
+                                    BuildStatusJson(ui_state, nullptr, true, "Scan failed", false));
+        }
+        const UiState running_ui_state = GetUiState();
+        const ScanSnapshot running_snapshot = GetScanSnapshot();
+        return SendJsonResponse(request, 200,
+                                BuildStatusJson(running_ui_state, &running_snapshot, true,
+                                                "Scanning for networks", true));
+    }
     if (snapshot.state == ScanState::kRunning) {
         return SendJsonResponse(request, 200,
                                 BuildStatusJson(ui_state, &snapshot, true,

@@ -288,7 +288,8 @@ export function createWiFiController(deps: WiFiControllerDeps) {
       let lastMessage = 'Scanning for networks...';
 
       for (let attempt = 0; attempt < deps.scanPollAttempts; attempt++) {
-        const data = await deps.fetchPortalJson('/api/scan');
+        // The first request starts a new scan; the polls after it read the result.
+        const data = await deps.fetchPortalJson(attempt === 0 ? '/api/scan?fresh=1' : '/api/scan');
         lastMessage = data.message || lastMessage;
 
         if (data.scan_in_progress === true) {
