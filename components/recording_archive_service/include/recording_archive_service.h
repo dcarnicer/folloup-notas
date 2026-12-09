@@ -30,6 +30,10 @@ struct RecordingMetadata {
     bool completed = false;
     bool follow_up = false;
     bool follow_up_completed = false;
+    // Human-readable reason the most recent transcription attempt failed. Empty when there's
+    // been no failure on record, or once has_transcript is true -- SaveTranscript clears it on
+    // success. Set by SaveTranscriptionFailure when the post-recording transcription fails.
+    std::string last_transcription_error = {};
 };
 
 // A single archived recording, resolved from its sidecar files on the SD card.
@@ -124,6 +128,9 @@ bool MarkRecordingFollowUp(const std::string& recording_id, bool follow_up,
                            bool follow_up_completed);
 // Change a recording's tag (e.g. turn a Note into a Task) and re-aggregate the archive counts.
 bool UpdateRecordingTag(const std::string& recording_id, RecordingTag tag);
+// Records why the most recent transcription attempt failed (has_transcript stays false).
+// Cleared automatically the next time SaveTranscript succeeds for the same recording.
+bool SaveTranscriptionFailure(const std::string& recording_id, const std::string& error_message);
 
 SaveResult SaveClip(const recording_service::RecordedClip& clip,
                     const SaveOptions& options = {});

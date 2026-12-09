@@ -98,6 +98,29 @@ int VisibleLineCapacity(const UiRect& viewport, const ScrollContainerStyle& styl
     return std::max(1, (viewport.height + ClampPositive(style.line_gap)) / stride);
 }
 
+// Truncate `text` with a trailing ellipsis so it fits `max_width` (same helper as
+// list_item_header.cpp). Returns empty when even the ellipsis will not fit.
+std::string FitLabelText(design::TypographyRole role, const std::string& text, int max_width)
+{
+    if (text.empty() || max_width <= 0) {
+        return {};
+    }
+    if (MeasureText(role, text) <= max_width) {
+        return text;
+    }
+    constexpr const char* kEllipsis = "...";
+    if (MeasureText(role, kEllipsis) > max_width) {
+        return {};
+    }
+    for (size_t length = text.size(); length > 0; --length) {
+        const std::string candidate = text.substr(0, length) + kEllipsis;
+        if (MeasureText(role, candidate) <= max_width) {
+            return candidate;
+        }
+    }
+    return kEllipsis;
+}
+
 }  // namespace
 
 UiRect ScrollContainerPanelBounds(int origin_x, int origin_y, const ScrollContainerStyle& style)
@@ -185,11 +208,15 @@ void DrawScrollContainer(uint8_t* framebuffer,
             cursor_y += icon_size + (label_height > 0 ? ClampPositive(style.empty_state_gap) : 0);
         }
         if (!state.empty_state_message.empty()) {
-            const int text_width = MeasureText(style.empty_state_role, state.empty_state_message);
+            // Single line, no wrap -- callers (e.g. a transcription failure reason, which can run
+            // to ~96 chars) aren't all guaranteed to already fit the viewport the way the short,
+            // fixed strings this was originally built for do.
+            const std::string fitted =
+                FitLabelText(style.empty_state_role, state.empty_state_message, viewport.width);
+            const int text_width = MeasureText(style.empty_state_role, fitted);
             DrawTypographyText(framebuffer, raw_width, raw_height, portrait_width, portrait_height,
                                viewport.x + CenterOffset(viewport.width, text_width), cursor_y,
-                               state.empty_state_message, style.empty_state_role,
-                               style.empty_state_text_color);
+                               fitted, style.empty_state_role, style.empty_state_text_color);
         }
     } else {
         const std::vector<std::string> lines =

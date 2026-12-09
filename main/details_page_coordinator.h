@@ -69,6 +69,7 @@ private:
     epaper_ui::ListItemHeaderState recording_header_ = {};
     std::string transcript_text_ = {};
     bool has_transcript_ = false;
+    std::string last_transcription_error_ = {};
 };
 
 #endif  // DETAILS_PAGE_COORDINATOR_H_
