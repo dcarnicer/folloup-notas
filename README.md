@@ -137,7 +137,7 @@ shared NVS namespace `launcher` (the same logic as CrossPoint's "exit to Launche
 - Under Launcher, a deep-sleep wake opens Launcher instead of Followup if "DeepSleep starts
   Launcher" is on and no boot key is set.
 - The boot log prints the last sleep: `DeepSleep: Boot: reset=… wake=… | sleeps=… short=…
-  last_slept=…s last_cause=…` (kept in RTC memory across sleeps and resets, lost on power loss).
+  last_slept=…s last_cause=…` (kept in RTC memory across sleeps; lost on power loss and after flashing).
 
 ## Product Value Summary
 
