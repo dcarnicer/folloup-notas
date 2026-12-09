@@ -28,6 +28,8 @@ using ApplyCallback = esp_err_t (*)();
 
 esp_err_t Init();
 bool IsInitialized();
+// notas-voz: a surface refresh is queued or still being handed to the display.
+bool HasPending();
 esp_err_t Schedule(SurfaceKey key,
                    ApplyCallback apply_callback,
                    display_service::RefreshMode refresh_mode =

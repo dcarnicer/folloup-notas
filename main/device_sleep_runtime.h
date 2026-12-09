@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "button_service.h"
+#include "device_sleep_service.h"
 #include "esp_err.h"
 
 namespace device_sleep_runtime {
@@ -22,6 +23,8 @@ void SetShutdownPendingProvider(ShutdownPendingProvider provider, void* context)
 esp_err_t StartAutoSleep(const AutoSleepSettings& settings);
 esp_err_t StartMotionPolling();
 void NotifyUserActivity();
+// notas-voz: what currently keeps the board awake (recording, SD write, AP portal...).
+device_sleep_service::BlockerReason CurrentBlocker();
 
 // Marks the POWER_OK press that is waking the device so it only wakes.
 //

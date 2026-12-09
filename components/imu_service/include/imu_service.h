@@ -21,6 +21,8 @@ esp_err_t Init();
 bool IsInitialized();
 esp_err_t ReadSample(ImuSample* out_sample);
 void LogDebugStatus();
+// notas-voz: stops the accelerometer and gyroscope before deep sleep.
+esp_err_t PowerDown();
 
 }  // namespace imu_service
 

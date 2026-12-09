@@ -11,6 +11,9 @@ bool IsActive();
 esp_err_t Show();
 esp_err_t Hide();
 esp_err_t Toggle();
+// notas-voz: swaps the weekday line for "Asleep. Press BOOT to wake" (refreshes if shown).
+esp_err_t SetSleepHint(bool visible);
+bool IsSleepHintVisible();
 esp_err_t RequestRefresh(
     display_service::RefreshMode refresh_mode = display_service::RefreshMode::kPartial);
 esp_err_t SyncClockState(bool request_refresh_if_active);

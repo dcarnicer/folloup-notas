@@ -139,4 +139,16 @@ void LogDebugStatus()
     }
 }
 
+// notas-voz: the QMI8658 stays powered from the AXP2101 through deep sleep; with the
+// accelerometer and gyroscope running it would keep drawing current for nothing.
+esp_err_t PowerDown()
+{
+    if (!s_initialized || s_imu == nullptr) {
+        return ESP_ERR_INVALID_STATE;
+    }
+    const bool gyro_off = s_imu->DisableGyroscope();
+    const bool accel_off = s_imu->DisableAccelerometer();
+    return gyro_off && accel_off ? ESP_OK : ESP_FAIL;
+}
+
 }  // namespace imu_service

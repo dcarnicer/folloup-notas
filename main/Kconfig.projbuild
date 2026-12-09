@@ -142,4 +142,20 @@ menu "Folloup Settings"
             sleep and light sleep are enabled, this value must be greater than
             or equal to the display sleep timeout.
 
+    config FOLLOWUP_DEEP_SLEEP_ON_LOCK
+        bool "Deep sleep when the screen is locked"
+        default y
+        help
+            Locking the screen (BOOT/PWR tap) puts the board into deep sleep once
+            nothing is running (recording, transcription, note, SD write, AP portal).
+            BOOT/PWR wakes it and the app starts again.
+
+    config FOLLOWUP_DEEP_SLEEP_IDLE_MINUTES
+        int "Deep sleep after minutes without a button press"
+        range 0 1440
+        default 10
+        help
+            Lock the screen and deep sleep after this many minutes without any
+            button press (the IMU does not count). 0 disables it.
+
 endmenu

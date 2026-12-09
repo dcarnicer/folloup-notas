@@ -1,6 +1,7 @@
 #include "ui_refresh_runtime.h"
 
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
@@ -33,6 +34,9 @@ std::mutex s_mutex;
 std::array<PendingSurface, kSurfaceCount> s_pending = {};
 TaskHandle_t s_task = nullptr;
 bool s_initialized = false;
+// notas-voz: true while the task works through a batch (between taking s_pending and the last
+// display request), so HasPending() covers refreshes that already left s_pending.
+std::atomic<bool> s_batch_active{false};
 
 size_t SurfaceIndex(SurfaceKey key)
 {
@@ -170,6 +174,7 @@ void UiRefreshTask(void*)
 {
     while (true) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        s_batch_active.store(true);
 
         while (true) {
             std::array<PendingSurface, kSurfaceCount> pending = {};
@@ -298,10 +303,25 @@ void UiRefreshTask(void*)
                 break;
             }
         }
+        s_batch_active.store(false);
     }
 }
 
 }  // namespace
+
+bool HasPending()
+{
+    if (s_batch_active.load()) {
+        return true;
+    }
+    std::lock_guard<std::mutex> lock(s_mutex);
+    for (const PendingSurface& surface : s_pending) {
+        if (surface.pending) {
+            return true;
+        }
+    }
+    return false;
+}
 
 esp_err_t Init()
 {

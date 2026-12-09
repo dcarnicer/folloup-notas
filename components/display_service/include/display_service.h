@@ -136,6 +136,13 @@ esp_err_t EnterLightSleep();
 esp_err_t WakeDisplay();
 esp_err_t RecoverAfterLightSleep();
 bool IsRefreshInProgress();
+// notas-voz: no refresh running and no display command queued.
+bool IsIdle();
+// notas-voz: leaves display sleep without redrawing, so the next screen change is drawn once
+// (it is dropped while the display sleeps). Returns true if the display was asleep.
+bool ResumeWithoutRefresh();
+// notas-voz: puts the SSD1677 into deep sleep for an ESP32 deep sleep; the image stays.
+esp_err_t PrepareForDeepSleep();
 
 }  // namespace display_service
 

@@ -704,6 +704,11 @@ esp_err_t StartMotionPolling()
     return ESP_OK;
 }
 
+device_sleep_service::BlockerReason CurrentBlocker()
+{
+    return GetAutoSleepBlocker(nullptr);
+}
+
 void NotifyUserActivity()
 {
     ResetMotionClassifier();
