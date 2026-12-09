@@ -24,6 +24,7 @@ interface WiFiControllerDeps {
   onConnectionStateChange?: (state: ConnectionStateChange) => void;
   onStateChange: () => void;
   passwordInput: ValidatableField;
+  savedNetworksList?: HTMLElement | null;
   scanPollAttempts: number;
   scanPollIntervalMs: number;
   securityIcon: string;
@@ -53,6 +54,7 @@ function getSignalIcon(
 
 export function createWiFiController(deps: WiFiControllerDeps) {
   let networks: Network[] = [];
+  let savedNetworks: string[] = [];
   let selectedNetwork = '';
   let isCurrentlyConnected = false;
   let connectedNetwork = '';
@@ -105,12 +107,75 @@ export function createWiFiController(deps: WiFiControllerDeps) {
     }
   }
 
+  function isSaved(ssid: string): boolean {
+    return savedNetworks.includes(ssid);
+  }
+
   function requiresPassword(): boolean {
     const network = networks.find(item => item.ssid === selectedNetwork);
     if (!network) {
       return true;
     }
-    return !network.is_open;
+    // A saved network connects with its saved password when the field is left blank.
+    return !network.is_open && !isSaved(network.ssid);
+  }
+
+  function renderSavedNetworks() {
+    const list = deps.savedNetworksList;
+    if (!list) {
+      return;
+    }
+    const section = list.parentElement;
+    list.replaceChildren();
+    if (section) {
+      section.hidden = savedNetworks.length === 0;
+    }
+    savedNetworks.forEach(ssid => {
+      const item = document.createElement('li');
+      item.className = 'saved-networks__item';
+      const name = document.createElement('span');
+      name.className = 'saved-networks__ssid';
+      name.textContent =
+        isCurrentlyConnected && connectedNetwork === ssid ? `${ssid} (connected)` : ssid;
+      const forgetButton = document.createElement('button');
+      forgetButton.type = 'button';
+      forgetButton.className = 'saved-networks__forget';
+      forgetButton.textContent = 'Forget';
+      forgetButton.setAttribute('aria-label', `Forget ${ssid}`);
+      forgetButton.addEventListener('click', () => {
+        void forget(ssid);
+      });
+      item.append(name, forgetButton);
+      list.appendChild(item);
+    });
+  }
+
+  function applySavedNetworks(data: PortalResponse) {
+    if (!Array.isArray(data.saved_networks)) {
+      return;
+    }
+    savedNetworks = data.saved_networks.filter(item => typeof item === 'string');
+    renderSavedNetworks();
+  }
+
+  async function forget(ssid: string) {
+    if (isConnecting || isCheckingStatus) {
+      deps.notify('WiFi status is busy. Please wait.', 'warning');
+      return;
+    }
+    try {
+      const data = await deps.fetchPortalJson('/api/forget', {
+        method: 'POST',
+        body: JSON.stringify({ ssid }),
+      });
+      applySavedNetworks(data);
+      renderNetworkList();
+      deps.notify(data.message || `Forgot ${ssid}.`, data.success ? 'success' : 'error');
+      deps.onStateChange();
+    } catch (error) {
+      console.error('Forget failed:', error);
+      deps.notify(error instanceof Error ? error.message : 'Forget failed.', 'error');
+    }
   }
 
   function selectNetwork(ssid: string) {
@@ -146,6 +211,14 @@ export function createWiFiController(deps: WiFiControllerDeps) {
 
       const details = document.createElement('div');
       details.className = 'networks__item-details';
+
+      if (isSaved(network.ssid)) {
+        const savedSpan = document.createElement('span');
+        savedSpan.className = 'networks__item-saved';
+        savedSpan.title = 'Saved: connects without retyping the password';
+        savedSpan.textContent = 'Saved';
+        details.appendChild(savedSpan);
+      }
 
       if (connectedNetwork === network.ssid && isCurrentlyConnected) {
         const connectedSpan = document.createElement('span');
@@ -188,6 +261,7 @@ export function createWiFiController(deps: WiFiControllerDeps) {
     isCurrentlyConnected = data.connected === true;
     connectedNetwork = typeof data.ssid === 'string' ? data.ssid : '';
     updateWifiStatusCard();
+    applySavedNetworks(data);
 
     if (wasConnected !== isCurrentlyConnected || previousNetwork !== connectedNetwork) {
       renderNetworkList();
@@ -225,6 +299,7 @@ export function createWiFiController(deps: WiFiControllerDeps) {
           }
         } else {
           networks = Array.isArray(data.networks) ? data.networks : [];
+          applySavedNetworks(data);
           deps.notify(lastMessage || 'Scan complete.', 'success');
           renderNetworkList();
           return;
@@ -351,6 +426,9 @@ export function createWiFiController(deps: WiFiControllerDeps) {
 
       isCurrentlyConnected = false;
       connectedNetwork = '';
+      // The device forgets the network it disconnects from, and only that one.
+      savedNetworks = savedNetworks.filter(ssid => ssid !== previousNetwork);
+      renderSavedNetworks();
       updateWifiStatusCard();
       renderNetworkList();
       deps.notify(data.message || 'Disconnected.', 'success');
@@ -483,6 +561,7 @@ export function createWiFiController(deps: WiFiControllerDeps) {
     isScanning: () => isScanning,
     isSelectedConnected,
     renderNetworkList,
+    renderSavedNetworks,
     requiresPassword,
     scanNetworks,
     updateWifiStatusCard,

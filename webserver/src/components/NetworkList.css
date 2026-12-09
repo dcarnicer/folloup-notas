@@ -110,3 +110,9 @@ p {
   height: 16px;
   fill: var(--color-text-secondary);
 }
+
+.networks__item-saved {
+  font-size: var(--font-size-label);
+  color: var(--color-text-secondary);
+}
+

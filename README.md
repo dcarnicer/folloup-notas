@@ -15,6 +15,7 @@ This is a personal fork for the Waveshare ESP32-S3-ePaper-3.97, built on the Fol
 - **Memory:** the HTTPS workers run on PSRAM stacks and mbedTLS uses software AES, because with Wi-Fi up no 8 KB block of internal RAM is left (`task_start_failed`).
 - **CrossPoint-style refreshes:** partial refreshes inside a screen; a cleaning refresh only on a menu change once the panel has run enough partials, using the vendor fast clean (`0x22 = 0xD7`, `0x1A = 0x6A`) as CrossPoint's HALF refresh does on this board; lock/unlock uses it too. The full waveform is kept for boot and Settings → force refresh.
 - **Wi-Fi with several access points on one SSID:** retries the strongest AP and ignores weak ones, instead of falling back to a −86 dBm AP after the first WPA3 timeout.
+- **Several saved Wi-Fi networks:** up to five, most recently used first; boot, reconnects and wake join the strongest one in range. Networks added from the portal, the device's Wi-Fi page or `wifi-join` are added to the list (a known one only updates its password); the portal lists them with a Forget button, and the console has `wifi-list` and `wifi-forget "SSID"`. Leaving the password blank for a saved network reuses the saved one. Passwords stay in the device's NVS.
 - **Buttons:** BOOT/PWR tap locks, rocker middle held 3 s opens the shutdown confirmation (PWR never reaches the ESP32 on this board).
 - **Sleep that actually happens** (the original model, fixed as [Chroninkle](https://github.com/mach1na/chroninkle) did on this board): locking puts the panel to sleep at once and ignores motion until a button press, so light sleep follows 30 min later; Wi-Fi is stopped for light sleep (it ran with power save off the whole time); BOOT/PWR wakes a locked board straight to the previous screen. See [Sleep](#sleep).
 - **Lock screen picture:** a BMP from the SD card instead of the clock, which stops while the panel sleeps; it shares CrossPoint's sleep images. See [Lock screen picture](#lock-screen-picture).
@@ -185,6 +186,8 @@ On first boot, join the device's `Followup-XXXXXX` Wi-Fi network and open
 `http://192.168.4.1` to save home Wi-Fi, the AI provider keys and the time zone.
 Settings persist in NVS. Later, Settings → Access Point reopens the portal; while the
 device is also on your Wi-Fi it is reachable at its home IP address too.
+Add more Wi-Fi networks the same way (up to five are kept; the strongest one in range
+is used), or from the USB console with `wifi-join "SSID" password`.
 
 [`scripts/flash-waveshare.sh`](scripts/flash-waveshare.sh) finds the board by its USB
 serial number (its MAC), backs up the whole flash, erases it and flashes the build — the

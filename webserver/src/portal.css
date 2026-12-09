@@ -477,3 +477,55 @@ ui-range-slider ~ .form-group,
   flex-direction: column;
   width: 100%;
 }
+
+.saved-networks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  width: 100%;
+  margin-top: var(--spacing-md);
+}
+
+.saved-networks[hidden] {
+  display: none;
+}
+
+.saved-networks__title {
+  margin: 0;
+  font-size: var(--font-size-label);
+  color: var(--color-text-secondary);
+}
+
+.saved-networks__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.saved-networks__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  min-height: 32px;
+  font-size: var(--font-size-label);
+}
+
+.saved-networks__item ~ .saved-networks__item {
+  border-top: var(--border-01) solid var(--color-bg-selected);
+}
+
+.saved-networks__ssid {
+  overflow-wrap: anywhere;
+}
+
+.saved-networks__forget {
+  flex-shrink: 0;
+  padding: 4px 10px;
+  border: var(--border-01) solid var(--color-fg-active);
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

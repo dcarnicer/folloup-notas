@@ -156,6 +156,7 @@ const wifiController = createWiFiController({
   },
   onStateChange: updateUi,
   passwordInput: dom.passwordInput,
+  savedNetworksList: document.getElementById('savedNetworksList'),
   scanPollAttempts: NETWORK_SCAN_POLL_ATTEMPTS,
   scanPollIntervalMs: NETWORK_SCAN_POLL_INTERVAL_MS,
   securityIcon: wifiSecureIcon,

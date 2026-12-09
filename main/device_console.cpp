@@ -60,8 +60,34 @@ int Join(int argc, char** argv)
         return 1;
     }
     const bool queued = wifi_service::ConnectToNetwork(argv[1], argc == 3 ? argv[2] : "", true);
-    puts(queued ? "Wi-Fi connection queued" : "Could not queue Wi-Fi connection");
+    puts(queued ? "Wi-Fi connection queued; the network is added to the saved list once it connects"
+                : "Could not queue Wi-Fi connection");
     return queued ? 0 : 1;
+}
+int ListNetworks(int, char**)
+{
+    const auto saved = wifi_service::GetSavedNetworks();
+    const auto ui = wifi_service::GetUiState();
+    if (saved.empty()) {
+        puts("No saved Wi-Fi networks");
+        return 0;
+    }
+    printf("Saved Wi-Fi networks (%u, most recently used first):\n",
+           static_cast<unsigned>(saved.size()));
+    for (const auto& ssid : saved) {
+        printf("  %s%s\n", ssid.c_str(), ui.connected && ui.ssid == ssid ? "  (connected)" : "");
+    }
+    return 0;
+}
+int ForgetNetwork(int argc, char** argv)
+{
+    if (argc != 2) {
+        puts("Usage: wifi-forget \"SSID\"");
+        return 1;
+    }
+    const bool forgotten = wifi_service::ForgetNetwork(argv[1]);
+    puts(forgotten ? "Forgotten" : "Not a saved network");
+    return forgotten ? 0 : 1;
 }
 int Check(int, char**)
 {
@@ -145,7 +171,9 @@ esp_err_t Init()
     const Command commands[] = {
         {"status", "Show Wi-Fi, SD card, local AI and heap status", Status},
         {"sd-format", "Erase the microSD card: sd-format ERASE", Format},
-        {"wifi-join", "Connect and save Wi-Fi: wifi-join SSID [password]", Join},
+        {"wifi-join", "Connect to and save a Wi-Fi network (up to 5): wifi-join SSID [password]", Join},
+        {"wifi-list", "List the saved Wi-Fi networks", ListNetworks},
+        {"wifi-forget", "Forget a saved Wi-Fi network: wifi-forget SSID", ForgetNetwork},
         {"ai-check", "Check transcription and LLM servers", Check},
         {"ai-test", "Run a short LLM request", AiTest},
         {"notas", "Write Markdown notes for transcripts: notas [todas]", Notes},

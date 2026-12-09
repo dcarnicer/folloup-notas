@@ -816,8 +816,17 @@ The build-time Wi-Fi/time defaults live under `Folloup Settings`:
 - `CONFIG_FOLLOWUP_TIME_SYNC_DEFAULT_ENABLED`
 - `CONFIG_FOLLOWUP_DEFAULT_TIMEZONE_NAME`
 
-Saved NVS Wi-Fi credentials take precedence over built-in sdkconfig
-credentials. If neither exists, or if `CONFIG_FOLLOWUP_WIFI_START_IN_AP_MODE`
+Saved NVS Wi-Fi networks take precedence over built-in sdkconfig
+credentials. Up to five are kept as a JSON array in the `wifi/networks` NVS key,
+most recently used first; the legacy `wifi/ssid` and `wifi/password` keys mirror
+the first one for older firmware and are migrated on first read. An automatic
+station attempt (boot, reconnect, wake) with more than one saved network runs a
+blocking scan after `esp_wifi_start()` and joins the strongest saved network in
+range, or the most recent one when none is heard; a network chosen through
+`ConnectToNetwork` is used as is. A network joins the list, or moves to its
+front, once it gets an IP. `DisconnectFromNetwork(true)` forgets only the
+network in use, and `ForgetNetwork()` removes any one (moving to the strongest
+remaining network when it was in use). If neither exists, or if `CONFIG_FOLLOWUP_WIFI_START_IN_AP_MODE`
 is enabled, `wifi_service` enters AP setup mode (open unless
 `CONFIG_FOLLOWUP_WIFI_AP_PASSWORD` holds an 8..63 character WPA2 passphrase)
 and serves backend routes at the SoftAP URL, normally `http://192.168.4.1`. The
@@ -837,6 +846,7 @@ Current Wi-Fi backend routes:
 - `GET /api/scan`
 - `POST /api/configure`
 - `POST /api/disconnect`
+- `POST /api/forget` (`{"ssid": "..."}`; status responses list `saved_networks`, names only)
 
 Current time backend routes registered on the same HTTP server:
 

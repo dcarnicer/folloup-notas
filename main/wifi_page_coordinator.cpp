@@ -5,7 +5,7 @@
 namespace {
 
 constexpr const char* kPasswordLabel = "Password";
-constexpr const char* kPasswordPlaceholder = "Enter password";
+constexpr const char* kPasswordPlaceholder = "Password (blank if saved)";
 
 int NextPageIndex(int current_index, int total_items, int items_per_page)
 {

@@ -85,6 +85,7 @@ void EnterAccessPointMode();
 // deferred start is cancelled if another radio transition (not a scan) is queued first.
 bool ConnectToNetwork(const std::string& ssid, const std::string& password,
                       bool save_on_success = true, uint32_t start_delay_ms = 0);
+// `clear_saved_credentials` forgets the network being disconnected (not the whole list).
 bool DisconnectFromNetwork(bool clear_saved_credentials = true);
 bool StartNetworkScan();
 bool ClearSavedCredentials();
@@ -103,6 +104,14 @@ bool IsConnected();
 bool IsAccessPointMode();
 bool IsBusy();
 bool HasSavedCredentials();
+// notas-voz: up to five saved networks, most recently used first. Automatic connections
+// (boot, reconnect, wake) join the strongest one in range; ConnectToNetwork adds to the list
+// and, given an empty password for a saved network, reuses the saved one.
+std::vector<std::string> GetSavedNetworks();
+bool IsSavedNetwork(const std::string& ssid);
+// Forgets one saved network; returns false when it was not saved. Forgetting the network in
+// use moves to the strongest remaining one, or disconnects when none is left.
+bool ForgetNetwork(const std::string& ssid);
 
 const char* StateName(State state);
 

@@ -5,6 +5,7 @@ export interface Network {
   encryption_type: number;
   is_open: boolean;
   security: string;
+  saved?: boolean;
 }
 
 export interface PortalResponse {
@@ -15,6 +16,7 @@ export interface PortalResponse {
   connected?: boolean;
   scan_in_progress?: boolean;
   networks?: Network[];
+  saved_networks?: string[];
 }
 
 export interface TimezoneListResponse {
