@@ -16,7 +16,7 @@ This is a personal fork for the Waveshare ESP32-S3-ePaper-3.97, built on the Fol
 - **CrossPoint-style refreshes:** partial refreshes inside a screen; a cleaning refresh only on a menu change once the panel has run enough partials, using the vendor fast clean (`0x22 = 0xD7`, `0x1A = 0x6A`) as CrossPoint's HALF refresh does on this board; lock/unlock uses it too. The full waveform is kept for boot and Settings → force refresh.
 - **Wi-Fi with several access points on one SSID:** retries the strongest AP and ignores weak ones, instead of falling back to a −86 dBm AP after the first WPA3 timeout.
 - **Several saved Wi-Fi networks:** up to five, most recently used first; boot, reconnects and wake join the strongest one in range. Networks added from the portal, the device's Wi-Fi page or `wifi-join` are added to the list (a known one only updates its password); the portal lists them with a Forget button, and the console has `wifi-list` and `wifi-forget "SSID"`. Leaving the password blank for a saved network reuses the saved one. Passwords stay in the device's NVS.
-- **Buttons:** BOOT/PWR tap locks, rocker middle held 3 s opens the shutdown confirmation (PWR never reaches the ESP32 on this board).
+- **Buttons like the other firmware on this board** (Chroninkle, CrossPoint, Launcher): BOOT/PWR tap is Back, a double press locks, holding records; the rocker middle is the only select key, and held 3 s it goes back to Launcher or opens the shutdown confirmation (PWR never reaches the ESP32 on this board).
 - **Sleep that actually happens** (the original model, fixed as [Chroninkle](https://github.com/mach1na/chroninkle) did on this board): locking puts the panel to sleep at once and ignores motion until a button press, so light sleep follows 30 min later; Wi-Fi is stopped for light sleep (it ran with power save off the whole time); BOOT/PWR wakes a locked board straight to the previous screen. See [Sleep](#sleep).
 - **Temperature and humidity:** Settings shows the onboard SHTC3 sensor (read every 30 s, never blocking the UI), with `CONFIG_FOLLOWUP_SHTC3_TEMPERATURE_OFFSET_TENTHS` to trim its warm bias next to the SoC and charger.
 - **Setup access point with a password per board:** generated on first boot and kept in NVS; the screen shows SSID, password and URL whenever the access point turns on. The portal is where the AI keys are typed, so it is no longer an open network.
@@ -96,7 +96,7 @@ Followup runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com
 | Storage | microSD card (recordings, transcripts, summaries) |
 | AI | Self-hosted Diction/Parakeet or Whisper for transcription; Ollama for text |
 
-The board also carries an SHTC3 temperature/humidity sensor on the shared I2C bus. Followup does not currently read it.
+The board also carries an SHTC3 temperature/humidity sensor on the shared I2C bus; Settings shows its reading.
 
 ## Controls
 
@@ -105,10 +105,11 @@ Followup is driven by a rocker, the BOOT button and the PWR button. On this boar
 | Control | Action |
 | --- | --- |
 | Rocker up / down | Move the selection; hold to repeat |
-| Rocker down, held | Back out of a list or card you have entered |
-| Rocker middle | Select / confirm |
+| Rocker middle | Select / confirm (the only select key) |
 | Rocker middle, held 3 s and released | Under [Launcher](https://github.com/bmorcelli/Launcher): go back to Launcher (see below). Standalone: open the shutdown confirmation |
-| BOOT or PWR, tap | Lock the screen and put the panel to sleep, or unlock (also from sleep, in one refresh). Inside a picker or the keyboard it confirms instead |
+| BOOT or PWR, tap | Back: leave the list, card or scroll you have entered; with nothing entered, Details returns to its list and any other page to Home. It closes the keyboard, a sticky note and confirmations (as "Cancel"); pickers ignore it. While locked, it unlocks |
+| BOOT or PWR, double press | Lock the screen and put the panel to sleep, or unlock |
+| Any key while the panel sleeps | Only wakes it; BOOT/PWR on a locked board also unlocks, straight to the previous screen |
 | BOOT or PWR, press and hold | Record — recording starts on the hold and stops when you let go |
 | PWR, hold 1 s while off | Power on (PMIC) |
 | PWR, hold 6 s | Hardware power-off from the PMIC (on battery; USB may keep it powered) |

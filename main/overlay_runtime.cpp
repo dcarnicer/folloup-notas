@@ -500,6 +500,26 @@ bool IsShutdownPending()
            s_sticky_note_state.visible;
 }
 
+namespace {
+
+bool CardModalPurposeAllowsBack(CardModalPurpose purpose)
+{
+    switch (purpose) {
+        case CardModalPurpose::kShutdownConfirm:
+        case CardModalPurpose::kStorageConfirmFormat:
+        case CardModalPurpose::kStorageNoSdCard:
+        case CardModalPurpose::kStorageFormatSuccess:
+        case CardModalPurpose::kStorageFormatError:
+        case CardModalPurpose::kStorageUsbNoCable:
+        case CardModalPurpose::kStorageUsbError:
+            return true;
+        default:
+            return false;
+    }
+}
+
+}  // namespace
+
 bool IsInputCaptured()
 {
     std::lock_guard<std::mutex> lock(s_state_mutex);
@@ -940,7 +960,7 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
         if (s_sticky_note_state.visible) {
             result.consumed = true;
             const int focus_index = s_sticky_note_focus.index();
-            if (button_service::IsPrimaryButton(event.button) &&
+            if (button_service::IsSelectButton(event.button) &&
                 event.event == button_service::ButtonEvent::kSingleClick) {
                 play_click = true;
                 if (StickyFocusIsBody(focus_index)) {
@@ -971,12 +991,16 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
                 request_refresh = true;
                 refresh_policy =
                     DetermineOverlayRefreshPolicy(before, CaptureOverlayRefreshSnapshotLocked());
-            } else if (event.button == button_service::ButtonId::kDown &&
-                       event.event == button_service::ButtonEvent::kLongPressStart &&
-                       s_sticky_note_state.scroll_active) {
-                // Holding DOWN exits the transcript scroll, back to roving the controls.
-                s_sticky_note_state.scroll_active = false;
-                SyncStickyFocusLocked();
+            } else if (button_service::IsBackGesture(event)) {
+                // Back leaves the transcript scroll first (back to roving the controls), then
+                // closes the sticky note.
+                if (s_sticky_note_state.scroll_active) {
+                    s_sticky_note_state.scroll_active = false;
+                    SyncStickyFocusLocked();
+                } else {
+                    ClearStickyNoteLocked();
+                    AdvanceOverlayInteractionGenerationLocked();
+                }
                 play_click = true;
                 request_refresh = true;
                 refresh_policy =
@@ -986,9 +1010,27 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
         }
         if (s_card_modal_state.visible) {
             result.consumed = true;
+            if (button_service::IsBackGesture(event) &&
+                CardModalPurposeAllowsBack(s_card_modal_purpose)) {
+                // Back answers "no": confirmations are cancelled and notices closed. Busy states
+                // (formatting, entering USB) and the USB-active card, whose only action hands the
+                // card back to the app, ignore it.
+                if (s_card_modal_purpose == CardModalPurpose::kShutdownConfirm) {
+                    dismiss_modal = true;
+                }
+                s_card_modal_state = {};
+                s_card_modal_purpose = CardModalPurpose::kNone;
+                s_card_modal_focus.Configure(0);
+                AdvanceOverlayInteractionGenerationLocked();
+                play_click = true;
+                request_refresh = true;
+                refresh_policy =
+                    DetermineOverlayRefreshPolicy(before, CaptureOverlayRefreshSnapshotLocked());
+                goto done_locked;
+            }
             switch (event.event) {
                 case button_service::ButtonEvent::kSingleClick:
-                    if (button_service::IsPrimaryButton(event.button) &&
+                    if (button_service::IsSelectButton(event.button) &&
                         epaper_ui::CardModalActionCount(s_card_modal_state) > 0) {
                         const int index = s_card_modal_state.selected_action_index;
                         switch (s_card_modal_purpose) {
@@ -1046,7 +1088,16 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
             keyboard_context = s_keyboard_event_context;
             switch (event.event) {
                 case button_service::ButtonEvent::kSingleClick:
-                    if (button_service::IsPrimaryButton(event.button)) {
+                    if (button_service::IsBackButton(event.button)) {
+                        // Back closes the keyboard as its own dismiss key does.
+                        keyboard_callback_state = s_keyboard_state;
+                        keyboard_callback_intent = epaper_ui::KeyboardIntent::kDismiss;
+                        s_keyboard_state = {};
+                        s_keyboard_event_handler = nullptr;
+                        s_keyboard_event_context = nullptr;
+                        request_refresh = true;
+                        play_click = true;
+                    } else if (button_service::IsSelectButton(event.button)) {
                         const epaper_ui::KeyboardActionResult action =
                             epaper_ui::KeyboardController::ActivateFocusedKey(s_keyboard_state, false);
                         keyboard_callback_state = s_keyboard_state;
@@ -1073,7 +1124,7 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
             result.consumed = true;
             switch (event.event) {
                 case button_service::ButtonEvent::kSingleClick:
-                    if (button_service::IsPrimaryButton(event.button)) {
+                    if (button_service::IsSelectButton(event.button)) {
                         result.select_modal_submitted = true;
                         result.select_modal_selected_index = CurrentSelectModalIndexLocked();
                         s_select_modal_state = {};

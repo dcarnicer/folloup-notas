@@ -489,11 +489,8 @@ void ShowDetailsScreenIfRequested()
 }
 
 // Return from the Details page to whichever page opened it.
-void HandleDetailsBackIfRequested()
+void NavigateBackFromDetails()
 {
-    if (!details_page_runtime::ConsumePendingBack()) {
-        return;
-    }
     esp_err_t err = ESP_OK;
     switch (details_page_runtime::SourcePage()) {
         case DetailsPageSource::kNotes:
@@ -511,6 +508,13 @@ void HandleDetailsBackIfRequested()
     }
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(kTag, "Details back navigation failed: %s", esp_err_to_name(err));
+    }
+}
+
+void HandleDetailsBackIfRequested()
+{
+    if (details_page_runtime::ConsumePendingBack()) {
+        NavigateBackFromDetails();
     }
 }
 
@@ -1437,6 +1441,31 @@ void ExitToLauncher()
         5000);
 }
 
+// Back with nothing entered on the page: Details returns to the list it came from (like its own
+// Back button) and every other page to Home. Home, onboarding and the lock screen ignore it.
+bool HandleTopLevelBack()
+{
+    const display_service::ScreenId screen = display_service::GetCurrentScreen();
+    if (screen == display_service::ScreenId::kHome ||
+        screen == display_service::ScreenId::kOnboarding ||
+        screen == display_service::ScreenId::kLockScreen) {
+        return false;
+    }
+    app_interaction::InputResult feedback = {};
+    feedback.play_feedback = true;
+    feedback.feedback_cue = app_interaction::FeedbackCue::kClick;
+    PlayInteractionFeedback(feedback);
+    if (screen == display_service::ScreenId::kDetails) {
+        NavigateBackFromDetails();
+        return true;
+    }
+    const esp_err_t err = ShowHomeScreen(display_service::MenuChangeRefreshMode());
+    if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
+        ESP_LOGW(kTag, "Back to Home failed: %s", esp_err_to_name(err));
+    }
+    return true;
+}
+
 void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
 {
     ESP_LOGI(kTag, "Button intent: button=%s event=%s pressed_ms=%lu",
@@ -1450,13 +1479,15 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
         return;
     }
 
-    // notas-voz: BOOT/PWR short press locks and unlocks the screen, like an e-reader's power key (on
-    // this board PWR shares GPIO0 with BOOT, and its short press otherwise just duplicated the
-    // wheel). Holding it still records. With an input-capturing overlay open (select list, keyboard,
-    // the "choose recording type" list) the press keeps its normal meaning there.
-    if (event.button == button_service::ButtonId::kAction &&
-        event.event == button_service::ButtonEvent::kSingleClick &&
-        !overlay_runtime::IsInputCaptured()) {
+    // notas-voz: BOOT (PWR shares GPIO0 with it on this board) follows the key map of Chroninkle,
+    // CrossPoint and Launcher: a tap is Back (overlays and pages below, then HandleTopLevelBack),
+    // holding it records, and a double press locks and unlocks, as on the original FolloUp. While
+    // the lock screen is up a single tap unlocks too. With an input-capturing overlay open the
+    // overlay owns the key.
+    if (event.button == button_service::ButtonId::kAction && !overlay_runtime::IsInputCaptured() &&
+        (event.event == button_service::ButtonEvent::kDoubleClick ||
+         (event.event == button_service::ButtonEvent::kSingleClick &&
+          lock_screen_runtime::IsActive()))) {
         HandlePowerKeyPress(power_key_runtime::Press::kShort, nullptr);
         return;
     }
@@ -1591,6 +1622,11 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
         return;
     }
 
+    if (button_service::IsBackGesture(event) && HandleTopLevelBack()) {
+        FlushOverlayFeedback();
+        return;
+    }
+
     switch (event.event) {
         case button_service::ButtonEvent::kSingleClick:
             // Intentionally inert. UP/DOWN navigation is driven on press-down/
@@ -1600,16 +1636,14 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
             // lock-screen refresh, making the keys feel live behind the lock.
             break;
         case button_service::ButtonEvent::kDoubleClick:
-            // FN has no double-click action: lock/unlock moved to the PMIC power key
-            // (HandlePowerKeyInterrupt). DOWN is excluded because holding it is the
-            // app-wide "exit an entered UI" gesture and the per-screen page input owns
-            // its cue. Everything else just plays the double-click cue.
+            // BOOT's double press (lock) is handled above. DOWN is excluded because its
+            // double click is just two scroll steps. Everything else plays the double-click cue.
             if (event.button != button_service::ButtonId::kDown) {
                 PlayFeedback(feedback_service::FeedbackEvent::kButtonDoubleClick);
             }
             break;
         case button_service::ButtonEvent::kLongPressStart:
-            // FN has no long-press action either -- shutdown moved to the power key.
+            // FN's long press only acts when released after 3 s (Launcher or shutdown, above).
             // ACTION's long press starts a recording and plays its own cue.
             if (event.button != button_service::ButtonId::kAction) {
                 PlayFeedback(feedback_service::FeedbackEvent::kButtonLongPress);

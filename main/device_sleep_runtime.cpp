@@ -835,11 +835,9 @@ bool ConsumeWakeOnlyPowerButtonEvent(const button_service::ButtonEventInfo& even
     // the wake tap's trailing SINGLE_CLICK leaks into the app.
     switch (event.event) {
         case button_service::ButtonEvent::kDoubleClick:
-            // The one event that is not swallowed: a deliberate double click is the
-            // lock-screen toggle, so waking and unlocking stays a single gesture.
-            s_wake_gesture_active.store(false, std::memory_order_relaxed);
-            ESP_LOGI(kTag, "Wake gesture resolved as DOUBLE_CLICK; forwarding to app");
-            return false;
+            // notas-voz: swallowed too. The wake press already unlocks (RequestUnlockOnWake), and a
+            // BOOT double press is the lock toggle here, so forwarding it would lock the board
+            // again straight after waking it.
         case button_service::ButtonEvent::kSingleClick:
             s_wake_gesture_active.store(false, std::memory_order_relaxed);
             break;

@@ -487,22 +487,25 @@ Current app-level button interactions are:
 - `UP` / `DOWN` move roving focus (or scroll an entered control) one step per
   press, with wraparound, on the active screen. Navigation is driven on
   press-down; a plain `UP` / `DOWN` single click (the release event) is inert.
-- `BOOT` and the rocker's middle key (`FN`) both single-click to activate /
-  submit the focused item on the active screen (footer target, page control, or
-  modal action). `button_service::IsPrimaryButton` is what makes the two
-  equivalent.
-- Pressing and **holding** `DOWN` (a long-press) is the app-wide "exit an entered
-  control" gesture, handled per screen: it backs out of a control the user has
-  stepped into -- e.g. the Vibe Check card, an entered scroll container /
-  timeline item list on the Summarize / Notes / Todos / Follow-up pages, the WiFi
-  network list, or the sticky-note transcript scroll. It is a no-op at the app
-  level. (This replaced the former `DOWN` double-click exit.)
-- A short press of the `PWR` key toggles the lock screen; a ~1s hold opens the
-  shutdown confirmation modal. `PWR` is not a GPIO button: both arrive as AXP2101
-  interrupts, decoded by `main/power_key_runtime`. A sustained 6s hold bypasses
-  firmware entirely and the PMIC cuts the rails.
-- The rocker middle key has no double-click or long-press action. Lock and
-  shutdown moved to `PWR`; recording is exclusive to `BOOT`.
+- notas-voz uses the key map of Chroninkle, CrossPoint and Launcher on this board.
+  The rocker's middle key (`FN`) is the only select key: its single click
+  activates / submits the focused item (footer target, page control, or modal
+  action), `button_service::IsSelectButton`.
+- A `BOOT` single click is Back (`button_service::IsBackGesture`). Each screen
+  first uses it to leave a control the user has stepped into (the Vibe Check
+  card, an entered scroll container or timeline item list on Summarize / Notes /
+  Todos / Follow-up / Details, the WiFi network list). Overlays: it leaves the
+  sticky-note transcript scroll and then closes the note, closes the keyboard
+  (`kDismiss`), and answers confirmations and notices as "Cancel"; select modals
+  ignore it. With nothing entered, `app_shell` `HandleTopLevelBack` returns
+  Details to its source list and every other page to Home. Holding `DOWN` is no
+  longer Back.
+- A `BOOT` double click toggles the lock screen (the original FolloUp gesture);
+  while it is up, a single click unlocks too. `PWR` shares `GPIO0` with `BOOT` on
+  this board and never reaches the firmware as an AXP2101 interrupt; a 6 s hold
+  powers off in the PMIC.
+- `FN` held 3 s and released goes back to Launcher (when running under it) or
+  opens the shutdown confirmation. Recording is exclusive to `BOOT`.
 - Pressing and holding `BOOT` arms then starts the recording-session flow;
   releasing stops it. See [Recording Flow](#recording-flow) for what happens
   between the release and the tag menu.
@@ -1034,17 +1037,16 @@ Current app-shell usage on top of those low-level events is:
 
 - `UP` / `DOWN` press down: move roving focus (wraparound), one step per press.
   A plain `UP` / `DOWN` single click (the release) is inert.
-- `BOOT` or rocker-middle `FN` single click: activate / submit the focused item
-- hold `DOWN` (long-press): app-wide "exit an entered control" gesture, handled
-  per screen (no-op at the app level; replaced the former `DOWN` double-click)
-- short `PWR` press: toggle the lock screen (an AXP2101 interrupt, not a GPIO button)
-- ~1s `PWR` hold: open the shutdown confirmation modal
+- rocker-middle `FN` single click: activate / submit the focused item
+- `BOOT` single click: Back (per screen first, then `HandleTopLevelBack`)
+- `BOOT` double click: toggle the lock screen
+- `FN` held 3 s and released: Launcher, or the shutdown confirmation modal
 - hold `BOOT`: arm/start/finish the recording-session flow
 - select modal visible: `UP` and `DOWN` press down plus gated hold-repeat move
-  shared roving focus, and a primary-button click submits
+  shared roving focus, and an `FN` click submits
 - shutdown modal visible: `UP` and `DOWN` press down plus gated hold-repeat
-  move shared roving focus, and a primary-button click activates the focused
-  action
+  move shared roving focus, an `FN` click activates the focused action and a
+  `BOOT` click cancels
 
 The app shell does not own modal focus routing directly. It hands button events
 to `main/input_focus_runtime.cpp`, which gives overlay focus traps first chance

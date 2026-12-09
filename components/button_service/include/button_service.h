@@ -25,12 +25,17 @@ enum class ButtonEvent {
     kLongPressUp,
 };
 
-// Either of the two non-navigation keys confirms/selects, matching the reference
-// firmware where the BOOT and FN buttons both drive primary activation. Recording
-// stays exclusive to kAction and the lock screen exclusive to kFunction.
-inline bool IsPrimaryButton(ButtonId button)
+// notas-voz: the same key map as Chroninkle, CrossPoint and Launcher on this board. FN (the rocker
+// centre) is the only select/confirm key; a quick BOOT tap is Back; holding BOOT records; a BOOT
+// double press locks and unlocks.
+inline bool IsSelectButton(ButtonId button)
 {
-    return button == ButtonId::kAction || button == ButtonId::kFunction;
+    return button == ButtonId::kFunction;
+}
+
+inline bool IsBackButton(ButtonId button)
+{
+    return button == ButtonId::kAction;
 }
 
 struct ButtonEventInfo {
@@ -38,6 +43,14 @@ struct ButtonEventInfo {
     ButtonEvent event = ButtonEvent::kPressDown;
     uint32_t pressed_ms = 0;
 };
+
+// The app-wide "go back" gesture: a quick BOOT tap. It first leaves an entered control (item
+// list, scroll container); with nothing entered it leaves the page (Details to its list, any
+// other page to Home). Holding DOWN is no longer Back: that hold scrolls continuously.
+inline bool IsBackGesture(const ButtonEventInfo& event)
+{
+    return event.button == ButtonId::kAction && event.event == ButtonEvent::kSingleClick;
+}
 
 using EventHandler = void (*)(const ButtonEventInfo& event, void* context);
 
