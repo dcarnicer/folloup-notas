@@ -100,6 +100,17 @@ flag; the end result is still correct (the existing `ConsumeAsWake()` /
 the normal lock-toggle handler instead), just via a redraw-then-redraw
 rather than the single clean refresh the display-sleep case gets.
 
+### On this board (notas-voz)
+
+The two sections above come from Chroninkle, where `PWR` arrives as an AXP2101
+interrupt. On this unit `PWR` never reaches the firmware that way: it shares
+`GPIO0` with `BOOT`, and both are the lock key (a tap toggles the lock). So the
+unlock-on-wake request is made from `app_shell` (the `BOOT` press that wakes a
+locked, display-sleeping panel) and from `EnterLightSleep()` (a GPIO wake while
+the PMIC line reads high, that is, by `GPIO0`). The lock screen is painted
+synchronously with the fast clean before the forced display sleep, and the
+PMIC IRQ line is armed as a light-sleep wake source only when it reads high.
+
 ## IMU Inactivity Detection
 
 The runtime samples `imu_service::ReadSample(...)` every `200 ms` and compares
