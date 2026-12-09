@@ -1,0 +1,68 @@
+{
+  "_doc": "Sources check_upstreams.py compares against. 'baseline' is the last commit reviewed on each branch; move it forward only after reviewing (and porting or rejecting) everything up to it, and note what was done in 'reviewed'.",
+  "sources": [
+    {
+      "id": "original",
+      "remote": "alxvlabs",
+      "url": "https://github.com/alxv2016/alxvlabs-folloup",
+      "branch": "main",
+      "baseline": "a3fcf76",
+      "reviewed": "2026-12-09: nothing ported. A rewrite from scratch by the original author for Seeed's reTerminal Sticky (ESP-IDF 6.1, LVGL 9), same 3.97 in 800x480 panel size; Home still runs on a mocked model. Port ideas and fixes by hand, never cherry-pick.",
+      "role": "Original author, current project"
+    },
+    {
+      "id": "original-sticky",
+      "remote": "upstream",
+      "url": "https://github.com/alxv2016/folloup-sticky",
+      "branch": "main",
+      "baseline": "cd44bb2",
+      "reviewed": "2026-12-09: everything present (equivalents of 70e7ed7, 375782a, f3fa635, e7e2a4d, 1f48c7d, 8dd0b1d) except the sdkconfig housekeeping.",
+      "role": "Original author, first FolloUp (Sticky)"
+    },
+    {
+      "id": "original-waveshare",
+      "remote": "upstream",
+      "url": "https://github.com/alxv2016/folloup-sticky",
+      "branch": "folloup-waveshare",
+      "baseline": "f0b56e9",
+      "reviewed": "2026-12-09: fully merged.",
+      "role": "Original author, Waveshare port this fork comes from"
+    },
+    {
+      "id": "base",
+      "remote": "origin",
+      "url": "https://github.com/alexkibler/folloup-sticky",
+      "branch": "codex/waveshare-local-ai",
+      "baseline": "9add59e",
+      "reviewed": "2026-12-09: fully merged.",
+      "role": "Local-AI fork this one evolved from"
+    },
+    {
+      "id": "chroninkle",
+      "remote": "chroninkle",
+      "url": "https://github.com/mach1na/chroninkle",
+      "branch": "main",
+      "baseline": "e421df7",
+      "reviewed": "2026-12-09: sleep fixes 651c4e1, d5da012, aeab123 ported; partial-refresh idea from 88022c8 reimplemented. The rest (v2 UI, lock-screen todo summary 4127e44) not ported.",
+      "role": "Most mature fork for this board"
+    },
+    {
+      "id": "renjith",
+      "remote": "renjith",
+      "url": "https://github.com/renjith100/folloup-sticky",
+      "branch": "waveshare-fixes",
+      "baseline": "d91fbb4",
+      "reviewed": "2026-12-09: 938a249, d91fbb4, 1dc3ae5 ported; PSRAM stacks and software AES reimplemented; Gemini model setting and India time zone not needed.",
+      "role": "Waveshare fixes fork"
+    },
+    {
+      "id": "ingmiguel",
+      "remote": "ingmiguel",
+      "url": "https://github.com/ingmiguelfernando/folloup-waveshare",
+      "branch": "folloup-waveshare",
+      "baseline": "c4e0b61",
+      "reviewed": "2026-12-09: Latin-1 glyphs c1265af ported; Wi-Fi and portal fixes under review. Book and Bible readers, SHTC3, OTA and CI not ported.",
+      "role": "Waveshare fork with Spanish text, readers and portal fixes"
+    }
+  ]
+}

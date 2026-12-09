@@ -14,3 +14,28 @@ feature loops, or business logic that a service/component should own.
 Do not automatically run builds in this repo. If the user explicitly instructs
 you to run a build, use the existing `build/` folder and do not create a new
 build folder.
+
+## Upstreams (notas-voz)
+
+Start any request about upstream news, new commits or syncing by running the
+fixed checker; do not answer from memory or with an ad-hoc `git log`:
+
+```bash
+python3 scripts/check_upstreams.py   # --no-fetch, --json, --all
+```
+
+It is read-only and checks the sources and reviewed baselines in
+`scripts/upstreams.json`:
+
+- `original`: the original author's current FolloUp (`alxv2016/alxvlabs-folloup`),
+  a rewrite for Seeed's reTerminal Sticky on ESP-IDF 6.1 and LVGL 9. Its code does
+  not cherry-pick onto this tree: port ideas and fixes by hand and credit the
+  commit.
+- `original-sticky`, `original-waveshare`: the first FolloUp and the Waveshare port
+  this fork comes from.
+- `base`, `chroninkle`, `renjith`, `ingmiguel`: forks on this same board.
+
+When porting, keep the original author (`git cherry-pick -x`, or `--author` when
+adapting by hand), add the credit to the README, and after the review move that
+source's `baseline` forward and say what was done in `reviewed`. Never flash an
+upstream change without testing it on the board.
