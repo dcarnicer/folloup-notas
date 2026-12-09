@@ -139,6 +139,11 @@ epaper_ui::SettingsPageState SettingsPageCoordinator::BuildState(
         .selected = IsRoleFocused(
             page_navigation::NavigationItemRole::kSettingsManualOnboardingButton),
     };
+    state.check_updates_button = {
+        .label_text = "Updates",
+        .selected =
+            IsRoleFocused(page_navigation::NavigationItemRole::kSettingsCheckUpdatesButton),
+    };
     return state;
 }
 

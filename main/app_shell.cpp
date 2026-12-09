@@ -15,7 +15,6 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
-#include "esp_ota_ops.h"
 #include "esp_partition.h"
 #include "esp_system.h"
 #include "feedback_service.h"
@@ -29,6 +28,8 @@
 #include "input_focus_runtime.h"
 #include "input_runtime_setup.h"
 #include "lock_screen_runtime.h"
+#include "ota_prompt_runtime.h"
+#include "ota_service.h"
 #include "overlay_runtime.h"
 #include "page_input_runtime.h"
 #include "power_key_runtime.h"
@@ -721,18 +722,6 @@ bool HandleDashboardMenuItem(int menu_index, void*)
     return false;
 }
 
-void ConfirmPendingOtaImage()
-{
-    const esp_partition_t* running = esp_ota_get_running_partition();
-    esp_ota_img_states_t ota_state = ESP_OTA_IMG_UNDEFINED;
-
-    if (running != nullptr &&
-        esp_ota_get_state_partition(running, &ota_state) == ESP_OK &&
-        ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
-        ESP_ERROR_CHECK(esp_ota_mark_app_valid_cancel_rollback());
-    }
-}
-
 const char* ButtonIdName(button_service::ButtonId button)
 {
     switch (button) {
@@ -1249,6 +1238,7 @@ void HandleWifiEvent(const wifi_service::Event& event, void*)
              event.ui_state.ap_url.empty() ? "<none>" : event.ui_state.ap_url.c_str(),
              event.ui_state.rssi);
     timezone_service::SetNetworkConnected(event.ui_state.connected);
+    ota_service::SetNetworkConnected(event.ui_state.connected);
     local_ai_service::SetNetworkState(event.ui_state.connected,
                                     event.ui_state.access_point_mode);
 
@@ -1547,6 +1537,9 @@ void HandleDispatchedButtonEvent(const button_service::ButtonEventInfo& event)
         if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) {
             ESP_LOGW(kTag, "Exit USB mode request failed: %s", esp_err_to_name(err));
         }
+    }
+    if (overlay_result.request_ota_install) {
+        ota_prompt_runtime::StartInstall();
     }
     if (overlay_result.request_shutdown && s_shutdown_task != nullptr) {
         xTaskNotifyGive(s_shutdown_task);
@@ -2042,7 +2035,10 @@ void Run()
     ESP_LOGI(kTag, "Reset reason: %s (%d)", ResetReasonName(reset_reason),
              static_cast<int>(reset_reason));
     ESP_ERROR_CHECK(power_service::EnablePowerHold());
-    ConfirmPendingOtaImage();
+    // Confirms a pending OTA image: at boot under Launcher, on the first Wi-Fi connection (or
+    // after 5 min) when standalone, so a build that breaks Wi-Fi rolls back on the next reset.
+    (void)ota_service::Init();
+    ota_prompt_runtime::Init();
     ESP_ERROR_CHECK(power_service::Init());
     power_service::LogDebugStatus();
     InitFeedbackService();

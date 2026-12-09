@@ -20,6 +20,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "imu_service.h"
+#include "ota_service.h"
 #include "note_service.h"
 #include "lock_screen_runtime.h"
 #include "recording_service.h"
@@ -184,6 +185,10 @@ device_sleep_service::BlockerReason GetAutoSleepBlocker(void*)
 
     if (storage_service::IsUsbModeActive()) {
         return device_sleep_service::BlockerReason::kUsbStorage;
+    }
+
+    if (ota_service::IsBusy()) {
+        return device_sleep_service::BlockerReason::kFirmwareUpdate;
     }
 
 #if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS

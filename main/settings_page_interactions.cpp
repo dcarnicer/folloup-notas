@@ -56,6 +56,14 @@ ActivateResult HandlePrimaryActivate(const SettingsPageCoordinator& coordinator)
             .play_activate_cue = true,
         };
     }
+    if (coordinator.IsRoleFocused(
+            page_navigation::NavigationItemRole::kSettingsCheckUpdatesButton)) {
+        return {
+            .intent = ActivateIntent::kCheckForUpdates,
+            .handled = true,
+            .play_activate_cue = true,
+        };
+    }
 
     return {};
 }
@@ -111,6 +119,11 @@ void ApplyPrimaryActivateResult(const ActivateResult& result,
         case ActivateIntent::kShowOnboarding:
             if (callbacks.show_onboarding) {
                 callbacks.show_onboarding();
+            }
+            return;
+        case ActivateIntent::kCheckForUpdates:
+            if (callbacks.check_for_updates) {
+                callbacks.check_for_updates();
             }
             return;
         case ActivateIntent::kNone:

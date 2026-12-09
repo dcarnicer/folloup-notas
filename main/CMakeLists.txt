@@ -7,6 +7,7 @@ idf_component_register(SRCS "onboarding_page_runtime.cpp" "onboarding_page_inter
                             "lock_screen_runtime.cpp"
                             "lock_image_runtime.cpp"
                             "overlay_runtime.cpp"
+                            "ota_prompt_runtime.cpp"
                             "power_key_runtime.cpp"
                             "wifi_page_coordinator.cpp"
                             "status_bar_runtime.cpp"
@@ -15,7 +16,7 @@ idf_component_register(SRCS "onboarding_page_runtime.cpp" "onboarding_page_inter
                        REQUIRES console app_update axp2101 board button_service display_service feedback_service
                                 device_sleep_service epaper_ui esp_driver_gpio
                                 esp_hw_support esp_partition local_ai_service note_service imu_service power_service
-                                nvs_flash page_navigation playback_service project_assets
+                                nvs_flash ota_service page_navigation playback_service project_assets
                                 recording_archive_service
                                 recording_service recording_session_service shtc3_service
                                 storage_service

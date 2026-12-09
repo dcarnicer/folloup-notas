@@ -88,3 +88,6 @@ Testing/
 __pycache__/
 *.pyc
 sdkconfig.notas
+
+# Release assets (scripts/release.py)
+dist/

@@ -1461,6 +1461,45 @@ UI never waits on I2C. Settings shows it in the Environment row. The sensor sits
 next to the SoC and the charger and reads warm;
 `CONFIG_FOLLOWUP_SHTC3_TEMPERATURE_OFFSET_TENTHS` adds a fixed correction.
 
+### `components/ota_service`
+
+Firmware updates from the fork's GitHub releases (the design of ingmiguel
+`68920c7`, reworked as a check the user starts). `Init()` runs early in
+`app_shell::Run()` and works out how the firmware was installed:
+
+- **Launcher:** an `APP_TEST` partition exists. The check still runs and says
+  which version is out, but nothing is written: Launcher owns the partition
+  table and FolloUp's slot (`follou`, 3200 KB at `0x6c0000`).
+- **Standalone:** the running and the next OTA slot are this project's
+  `ota_0`/`ota_1` (`0x20000` and `0x810000`, `0x7F0000` each). Only here does
+  `StartUpdate()` download and install.
+- **Unsupported:** any other layout; the check runs, installing is refused.
+
+`CheckForUpdate()` downloads `CONFIG_FOLLOWUP_OTA_VERSION_ASSET` from
+`CONFIG_FOLLOWUP_OTA_URL_BASE` (`releases/latest/download` of the fork) over
+HTTPS with the certificate bundle, on a task with a PSRAM stack, and compares
+`X.Y.Z` versions (a `-suffix` is older than the plain version). `StartUpdate()`
+streams `CONFIG_FOLLOWUP_OTA_IMAGE_ASSET` with `esp_https_ota` on a task with an
+internal stack (it writes flash), refuses an image from another project, with a
+different version from the one advertised, or not newer than the running one,
+and restarts 3 s after it finishes.
+
+A new image boots as pending verification. Standalone, it is only confirmed
+(`esp_ota_mark_app_valid_cancel_rollback`) once Wi-Fi connects or after five
+minutes up, so an image that dies at boot rolls back. Under Launcher it is
+confirmed at once. Auto-sleep is blocked (`firmware_update`) while a check or an
+install runs.
+
+`main/ota_prompt_runtime` turns the service's states into UI: a toast for up to
+date, no release or a failed check; an "Update available" card with Later and
+Install when standalone; a toast pointing to Launcher otherwise; a blocking card
+while installing. Settings has the Updates button and the console has
+`ota [status|check|install]`.
+
+The version comes from `version.txt`. Release builds (`FOLLOUP_RELEASE=1`, set
+by `scripts/release.py`) report it plain; any other build reports
+`<version>-dev+<git sha>`, which compares older than the release itself.
+
 ## Hardware Notes
 
 - Main controller: `ESP32-S3R8`, dual-core Xtensa LX7 up to 240 MHz.
@@ -1522,9 +1561,9 @@ The partition table currently contains:
 - `ota_0`
 - `ota_1`
 
-Rollback is enabled with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`. Because
-rollback is enabled, the application must keep the OTA validation hook in
-`app_main()` or equivalent early startup code.
+Rollback is enabled with `CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y`.
+`ota_service::Init()` is the validation hook: it must keep running early in
+startup, or a freshly installed image is rolled back on the next reboot.
 
 ## Dependency Direction
 

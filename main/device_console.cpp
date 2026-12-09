@@ -19,6 +19,9 @@
 #include "recording_service.h"
 #include "recording_archive_service.h"
 #include "storage_service.h"
+#include "ota_prompt_runtime.h"
+#include "ota_service.h"
+#include "esp_ota_ops.h"
 #include "wifi_service.h"
 
 namespace device_console {
@@ -68,6 +71,44 @@ int Join(int argc, char** argv)
     puts(queued ? "Wi-Fi connection queued; the network is added to the saved list once it connects"
                 : "Could not queue Wi-Fi connection");
     return queued ? 0 : 1;
+}
+int Ota(int argc, char** argv)
+{
+    const std::string sub = argc >= 2 ? argv[1] : "status";
+    if (sub == "check") {
+        ota_prompt_runtime::RequestCheckFromUser();
+        for (int i = 0; i < 80 && ota_service::IsBusy(); ++i) {
+            vTaskDelay(pdMS_TO_TICKS(500));
+        }
+    } else if (sub == "install") {
+        const ota_service::Snapshot snapshot = ota_service::GetSnapshot();
+        if (snapshot.install_mode != ota_service::InstallMode::kStandalone) {
+            printf("Refused: %s install; update from Launcher or over USB\n",
+                   ota_service::InstallModeName(snapshot.install_mode));
+            return 1;
+        }
+        if (snapshot.state != ota_service::State::kUpdateAvailable) {
+            puts("No newer release known; run `ota check` first");
+            return 1;
+        }
+        ota_prompt_runtime::StartInstall();
+        puts("Install started; the board restarts when it is done");
+        return 0;
+    } else if (sub != "status") {
+        puts("Usage: ota [status|check|install]");
+        return 1;
+    }
+    const ota_service::Snapshot snapshot = ota_service::GetSnapshot();
+    const esp_partition_t* running = esp_ota_get_running_partition();
+    printf("version=%s mode=%s partition=%s state=%s available=%s pending_verify=%d error=%s "
+           "internal_largest=%u\n",
+           snapshot.running_version.c_str(), ota_service::InstallModeName(snapshot.install_mode),
+           running != nullptr ? running->label : "?", ota_service::StateName(snapshot.state),
+           snapshot.available_version.empty() ? "-" : snapshot.available_version.c_str(),
+           snapshot.pending_verify ? 1 : 0,
+           snapshot.error_message.empty() ? "-" : snapshot.error_message.c_str(),
+           static_cast<unsigned>(heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL)));
+    return 0;
 }
 int ListNetworks(int, char**)
 {
@@ -275,6 +316,7 @@ esp_err_t Init()
         {"capture-test", "Record, save and transcribe five seconds from the microphone", Capture},
         {"log", "Set runtime logging: log TAG LEVEL (0-5)", Log},
         {"screenshot", "Print the screen as base64 (scripts/folloup_serial.py screenshot)", Screenshot},
+        {"ota", "Firmware updates from the fork's releases: ota [status|check|install]", Ota},
 #if CONFIG_FOLLOWUP_SERIAL_TEST_HOOKS
         {"key", "Test build: press a button: key boot|fn|up|down [click|double|long [ms]]", Key},
         {"awake", "Test build: keep the board out of auto-sleep: awake [on|off]", Awake},

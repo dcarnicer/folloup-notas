@@ -8,7 +8,8 @@
 #   Espressif boards plugged in at the same time are never opened or reset (macOS: ioreg).
 # - A full 16 MB backup is written first (it contains the Wi-Fi password in clear text).
 # - The flash is erased: coming from CrossPoint, its otadata sits inside this firmware's NVS.
-# - To update only the app and keep Wi-Fi and keys, write build/folloup_sticky.bin at 0x20000.
+# - To update only the app and keep Wi-Fi and keys, write build/folloup_sticky.bin at 0x20000
+#   and build/ota_data_initial.bin at 0xf000 (after an OTA update the board may run from ota_1).
 set -euo pipefail
 MAC="${1:?usage: $0 <board-mac> [backup-dir]}"
 BACKUP_DIR="${2:-$HOME/waveshare-3.97-backup}"

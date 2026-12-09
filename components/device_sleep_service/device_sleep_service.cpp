@@ -594,6 +594,8 @@ const char* BlockerReasonName(BlockerReason reason)
             return "network_request";
         case BlockerReason::kUsbStorage:
             return "usb_storage";
+        case BlockerReason::kFirmwareUpdate:
+            return "firmware_update";
         case BlockerReason::kTestHold:
             return "test_hold";
         default:

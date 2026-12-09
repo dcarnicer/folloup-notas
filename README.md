@@ -22,6 +22,7 @@ This is a personal fork for the Waveshare ESP32-S3-ePaper-3.97, built on the Fol
 - **Setup access point with a password per board:** generated on first boot and kept in NVS; the screen shows SSID, password and URL whenever the access point turns on. The portal is where the AI keys are typed, so it is no longer an open network.
 - **Why a transcription failed** is kept with the recording and shown on its Details page, instead of only in a passing toast.
 - **Stability fixes** from Chroninkle and ingmiguel: a larger `input_callbacks` stack (page entry overflowed it), the AXP2101 6 s emergency hold really powers off, OTG initialises the SD card like the app mount, and the boot log names the reset reason.
+- **Updates from this fork's releases:** Settings → Updates (or `ota check` on the console) looks for a newer release on GitHub. Installed on its own, the board downloads and installs it, and rolls back if the new image fails before Wi-Fi connects or five minutes pass; under Launcher it only says which version is out. See [Updates and releases](#updates-and-releases).
 - **Lock screen picture:** a BMP from the SD card instead of the clock, which stops while the panel sleeps; it shares CrossPoint's sleep images. See [Lock screen picture](#lock-screen-picture).
 
 See [Credits and license](#credits-and-license).
@@ -198,7 +199,9 @@ is used), or from the USB console with `wifi-join "SSID" password`.
 [`scripts/flash-waveshare.sh`](scripts/flash-waveshare.sh) finds the board by its USB
 serial number (its MAC), backs up the whole flash, erases it and flashes the build — the
 erase is required when coming from CrossPoint, whose partition table differs. To update
-only the app and keep Wi-Fi and keys, write `build/folloup_sticky.bin` at `0x20000`.
+only the app and keep Wi-Fi and keys, write `build/folloup_sticky.bin` at `0x20000` and
+`build/ota_data_initial.bin` at `0xf000`: after an over-the-air update the board may be
+running from the second slot, and the reset `otadata` sends it back to the first.
 
 If USB disappears or flashing cannot connect, hold BOOT while reconnecting USB,
 then release it. After flashing, reconnect normally if it remains in download mode.
@@ -206,6 +209,42 @@ then release it. After flashing, reconnect normally if it remains in download mo
 This fork includes a startup memory fix: the retained 48 KB display image lives
 in PSRAM, leaving internal RAM for Wi-Fi and task stacks. The live image and SPI
 DMA staging buffer remain in internal RAM.
+
+## Updates and releases
+
+Releases are published on [this fork's releases page](https://github.com/dcarnicer/folloup-notas/releases)
+with four files:
+
+| File | Use |
+|---|---|
+| `folloup-notas-ws397-ota.bin` | The app image. Copy it to the SD card and install it from Launcher, or let the board install it over the air |
+| `folloup-notas-ws397-full.bin` | Bootloader, partition table and app. Flash it at `0x0` over USB to install the fork on its own (this replaces Launcher or anything else on the board) |
+| `folloup-notas-ws397-version.txt` | The version, read by the update check |
+| `SHA256SUMS.txt` | Checksums of the three files above |
+
+Settings → Updates (or `ota check` on the USB console) compares the running version with the
+latest release:
+
+- **Installed on its own:** if a newer one exists, a card offers to install it. The board
+  downloads it into the other app slot, restarts into it and keeps it once Wi-Fi connects (or
+  after five minutes up); a new image that crashes before that rolls back to the previous one.
+- **Under Launcher:** the check only tells you the version; install it from Launcher.
+  FolloUp never writes to the flash Launcher manages.
+
+The version lives in [`version.txt`](version.txt). Local builds report it as
+`X.Y.Z-dev+<commit>`, older than the release `X.Y.Z`, so a board with a local build is offered
+the published release. To publish one, bump `version.txt`, commit and push, then:
+
+```sh
+python3 scripts/release.py 1.2.0             # builds in a clean worktree and checks the image
+python3 scripts/release.py 1.2.0 --publish   # also tags v1.2.0 and creates the GitHub release
+```
+
+The release is built from the committed tree with
+[`sdkconfig.notas.example`](sdkconfig.notas.example), never with local configuration, and
+without the test hooks. The update check follows the approach of ingmiguel's fork and of
+CrossPoint: GitHub's `releases/latest/download/` links, so publishing a release is all it
+takes.
 
 ## Remote testing
 
@@ -240,9 +279,9 @@ This firmware is GPL-3.0, like the project it derives from. It stands on the wor
 
 - **[ALXV Labs — alxv2016/folloup-sticky](https://github.com/alxv2016/folloup-sticky)** (branch `folloup-waveshare`): the original Followup firmware, UI, drivers and Waveshare port. GPL-3.0.
 - **[alexkibler/folloup-sticky](https://github.com/alexkibler/folloup-sticky/tree/codex/waveshare-local-ai)** (branch `codex/waveshare-local-ai`): the configurable local-AI service this fork evolved from, and the startup memory fix.
-- **[ingmiguelfernando/folloup-waveshare](https://github.com/ingmiguelfernando/folloup-waveshare)**: UTF-8 text rendering with Latin-1 glyphs (commit `c1265af`), the SHTC3 temperature and humidity sensor (`701d2aa`, `16481a5`), the OTG SD card init (`eb113b9`), and the Wi-Fi and setup-portal fixes adapted from `4111a83`, `c6e3a24`, `d1c8432` and `957a647` (Wi-Fi driver out of IRAM, 64-character hex passwords, the portal answering before the radio restarts, the setup AP on the router's channel, a scan no longer cancelling the portal's connect, a per-device setup AP password), all with their original authorship.
+- **[ingmiguelfernando/folloup-waveshare](https://github.com/ingmiguelfernando/folloup-waveshare)**: UTF-8 text rendering with Latin-1 glyphs (commit `c1265af`), the SHTC3 temperature and humidity sensor (`701d2aa`, `16481a5`), the OTG SD card init (`eb113b9`), and the design of over-the-air updates from GitHub releases (`68920c7`: release assets, confirming a new image once Wi-Fi connects, the sleep blocker), reworked here as a check the user starts, and the Wi-Fi and setup-portal fixes adapted from `4111a83`, `c6e3a24`, `d1c8432` and `957a647` (Wi-Fi driver out of IRAM, 64-character hex passwords, the portal answering before the radio restarts, the setup AP on the router's channel, a scan no longer cancelling the portal's connect, a per-device setup AP password), all with their original authorship.
 - **[renjith100/folloup-sticky](https://github.com/renjith100/folloup-sticky/tree/waveshare-fixes)** (branch `waveshare-fixes`): the diagnosis and approach for PSRAM worker stacks and software AES (`54f8022`, `73ca44d`), reimplemented here for the AI services of this fork, and the playback worker on a PSRAM stack and the transcribe start log (`938a249`, `d91fbb4`, `1dc3ae5`, included with their original authorship).
 - **[mach1na/chroninkle](https://github.com/mach1na/chroninkle)**: the idea of partial-refresh navigation (`88022c8`), its research notes on this panel's waveforms, the sleep fixes `651c4e1`, `d5da012` and `aeab123`, the `input_callbacks` stack and AXP2101 power-off fixes (`4d27200`, `78e2773`) and the persisted transcription failure reason (`18890d9`), all included with their original authorship, plus the synchronous lock paint idea from `cc45f78`.
-- **[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)** and **[Free-Ink/freeink-sdk](https://github.com/Free-Ink/freeink-sdk)**: the refresh policy and the Waveshare 3.97 HALF-refresh sequence used as reference; CrossPoint's SD card locations for custom sleep images, reused for the lock screen picture.
+- **[CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)** and **[Free-Ink/freeink-sdk](https://github.com/Free-Ink/freeink-sdk)**: the refresh policy and the Waveshare 3.97 HALF-refresh sequence used as reference; CrossPoint's SD card locations for custom sleep images, reused for the lock screen picture; its release-based firmware updates, the model for this fork's.
 - **[Forrest404/forrest-notes](https://github.com/Forrest404/forrest-notes)** (MIT): the idea and shape of the AI-cleaned Markdown note.
 - **[Waveshare](https://github.com/waveshareteam/ESP32-S3-ePaper-3.97)** and **[78/xiaozhi-esp32](https://github.com/78/xiaozhi-esp32)**: board documentation and examples used to understand the hardware.

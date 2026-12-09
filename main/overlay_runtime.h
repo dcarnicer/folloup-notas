@@ -50,6 +50,11 @@ esp_err_t ShowStorageModalUsbActive();
 esp_err_t ShowStorageModalUsbNoCable();
 esp_err_t ShowStorageModalUsbError();
 esp_err_t DismissStorageModal();
+// Firmware update cards (ota_prompt_runtime). Installing has no actions; Confirm's "Install"
+// sets InputResult::request_ota_install.
+esp_err_t ShowOtaModalConfirmInstall(const std::string& body);
+esp_err_t ShowOtaModalInstalling();
+esp_err_t ShowOtaModalFailed(const std::string& body);
 esp_err_t ShowSelectModal(const epaper_ui::SelectModalState& state);
 esp_err_t DismissSelectModal();
 esp_err_t ShowKeyboard(const epaper_ui::KeyboardState& state,

@@ -1,0 +1,19 @@
+menu "Folloup OTA"
+
+    config FOLLOWUP_OTA_URL_BASE
+        string "Firmware release base URL"
+        default "https://github.com/dcarnicer/folloup-notas/releases/latest/download"
+        help
+            HTTPS base URL that serves the release's version file and app image
+            (FOLLOWUP_OTA_VERSION_ASSET and FOLLOWUP_OTA_IMAGE_ASSET). "latest"
+            skips prereleases, so -rc tags are never offered.
+
+    config FOLLOWUP_OTA_VERSION_ASSET
+        string "Version file asset name"
+        default "folloup-notas-ws397-version.txt"
+
+    config FOLLOWUP_OTA_IMAGE_ASSET
+        string "App image asset name"
+        default "folloup-notas-ws397-ota.bin"
+
+endmenu

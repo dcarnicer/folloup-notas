@@ -31,12 +31,18 @@ enum class CardModalPurpose : uint8_t {
     kStorageFormatting,
     kStorageFormatSuccess,
     kStorageFormatError,
+    // Firmware updates (ota_prompt_runtime).
+    kOtaConfirmInstall,
+    kOtaInstalling,
+    kOtaFailed,
 };
 
 std::mutex s_state_mutex;
 bool s_initialized = false;
 epaper_ui::CardModalState s_card_modal_state = {};
 CardModalPurpose s_card_modal_purpose = CardModalPurpose::kNone;
+// Body of the OTA cards (version or failure reason), guarded by s_state_mutex.
+std::string s_ota_modal_body;
 epaper_ui::SelectModalState s_select_modal_state = {};
 epaper_ui::KeyboardState s_keyboard_state = {};
 epaper_ui::ToastState s_toast_state = {};
@@ -117,6 +123,23 @@ epaper_ui::CardModalState BuildCardModalState(CardModalPurpose purpose)
         case CardModalPurpose::kStorageFormatError:
             state.title_text = "Format failed";
             state.body_text = "There was an error and the SD card could not be formatted.";
+            state.action_labels = {"OK"};
+            break;
+        case CardModalPurpose::kOtaConfirmInstall:
+            state.title_text = "Update available";
+            state.body_text = s_ota_modal_body;
+            state.action_labels = {"Later", "Install"};
+            break;
+        case CardModalPurpose::kOtaInstalling:
+            state.title_text = "Updating firmware";
+            // No actions: flash is being written; the device restarts when it is done.
+            state.body_text = "Downloading and installing. Keep the device powered; it "
+                              "restarts when it is done.";
+            state.action_labels = {};
+            break;
+        case CardModalPurpose::kOtaFailed:
+            state.title_text = "Update failed";
+            state.body_text = s_ota_modal_body;
             state.action_labels = {"OK"};
             break;
         case CardModalPurpose::kNone:
@@ -512,6 +535,8 @@ bool CardModalPurposeAllowsBack(CardModalPurpose purpose)
         case CardModalPurpose::kStorageFormatError:
         case CardModalPurpose::kStorageUsbNoCable:
         case CardModalPurpose::kStorageUsbError:
+        case CardModalPurpose::kOtaConfirmInstall:
+        case CardModalPurpose::kOtaFailed:
             return true;
         default:
             return false;
@@ -628,6 +653,29 @@ esp_err_t DismissShutdownModal()
 esp_err_t ShowStorageModalNoSdCard()
 {
     return ShowCardModal(CardModalPurpose::kStorageNoSdCard, "no_sd_card");
+}
+
+esp_err_t ShowOtaModalConfirmInstall(const std::string& body)
+{
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        s_ota_modal_body = body;
+    }
+    return ShowCardModal(CardModalPurpose::kOtaConfirmInstall, "ota_confirm");
+}
+
+esp_err_t ShowOtaModalInstalling()
+{
+    return ShowCardModal(CardModalPurpose::kOtaInstalling, "ota_installing");
+}
+
+esp_err_t ShowOtaModalFailed(const std::string& body)
+{
+    {
+        std::lock_guard<std::mutex> lock(s_state_mutex);
+        s_ota_modal_body = body;
+    }
+    return ShowCardModal(CardModalPurpose::kOtaFailed, "ota_failed");
 }
 
 esp_err_t ShowStorageModalConfirmFormat()
@@ -1053,6 +1101,16 @@ app_interaction::InputResult HandleButtonEvent(const button_service::ButtonEvent
                             case CardModalPurpose::kStorageUsbActive:
                                 // Sole action: hand the card back to the app.
                                 result.request_exit_usb_mode = true;
+                                break;
+                            case CardModalPurpose::kOtaConfirmInstall:
+                                if (index == 1) {
+                                    result.request_ota_install = true;
+                                } else {
+                                    play_click = true;
+                                }
+                                break;
+                            case CardModalPurpose::kOtaFailed:
+                                play_click = true;
                                 break;
                             case CardModalPurpose::kStorageNoSdCard:
                             case CardModalPurpose::kStorageFormatSuccess:

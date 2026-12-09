@@ -49,6 +49,7 @@ enum class NavigationItemRole : uint8_t {
     kSettingsEnableOtgButton,
     kSettingsFormatSdButton,
     kSettingsManualOnboardingButton,
+    kSettingsCheckUpdatesButton,
     kWifiPageNetworkList,
     kWifiPagePasswordInput,
     kWifiPagePasswordVisibilityButton,

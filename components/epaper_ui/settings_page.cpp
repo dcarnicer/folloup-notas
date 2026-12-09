@@ -17,6 +17,7 @@ constexpr int kSectionGap = design::spacing::k24;
 constexpr int kStorageStatusGap = design::spacing::k12;
 constexpr int kStorageButtonTopGap = design::spacing::k16;
 constexpr int kButtonStackGap = design::spacing::k12;
+constexpr int kButtonRowGap = design::spacing::k12;
 
 struct Layout {
     UiRect wifi_toggle = {};
@@ -26,6 +27,7 @@ struct Layout {
     UiRect enable_otg_button = {};
     UiRect format_sd_button = {};
     UiRect manual_onboarding_button = {};
+    UiRect check_updates_button = {};
 };
 
 Layout BuildLayout(int portrait_width, int portrait_height, const SettingsPageState& state)
@@ -76,11 +78,18 @@ Layout BuildLayout(int portrait_width, int portrait_height, const SettingsPageSt
         ButtonBounds(page_x, enable_otg_button.bottom() + kButtonStackGap,
                      state.format_sd_button, format_button_style);
 
+    // Manual and Updates share the last row: the page has no room for another full-width one.
+    const int half_width = std::max(0, (page_width - kButtonRowGap) / 2);
     ButtonStyle manual_button_style = {};
-    manual_button_style.width = page_width;
+    manual_button_style.width = half_width;
     const UiRect manual_onboarding_button =
         ButtonBounds(page_x, format_sd_button.bottom() + kButtonStackGap,
                      state.manual_onboarding_button, manual_button_style);
+    ButtonStyle updates_button_style = {};
+    updates_button_style.width = page_width - half_width - kButtonRowGap;
+    const UiRect check_updates_button =
+        ButtonBounds(page_x + half_width + kButtonRowGap, manual_onboarding_button.y,
+                     state.check_updates_button, updates_button_style);
 
     return {
         .wifi_toggle = wifi_toggle,
@@ -90,6 +99,7 @@ Layout BuildLayout(int portrait_width, int portrait_height, const SettingsPageSt
         .enable_otg_button = enable_otg_button,
         .format_sd_button = format_sd_button,
         .manual_onboarding_button = manual_onboarding_button,
+        .check_updates_button = check_updates_button,
     };
 }
 
@@ -112,6 +122,8 @@ UiRect SettingsPageItemBounds(int portrait_width,
             return layout.format_sd_button;
         case SettingsPageItemId::kManualOnboardingButton:
             return layout.manual_onboarding_button;
+        case SettingsPageItemId::kCheckUpdatesButton:
+            return layout.check_updates_button;
         case SettingsPageItemId::kNone:
         default:
             return {};
@@ -143,6 +155,7 @@ bool HitTestSettingsPageItem(int portrait_width,
         SettingsPageItemId::kEnableOtgButton,
         SettingsPageItemId::kFormatSdButton,
         SettingsPageItemId::kManualOnboardingButton,
+        SettingsPageItemId::kCheckUpdatesButton,
     };
     for (SettingsPageItemId candidate : kItems) {
         const UiRect bounds =
@@ -310,6 +323,18 @@ void DrawSettingsPage(uint8_t* framebuffer,
                layout.manual_onboarding_button.y,
                state.manual_onboarding_button,
                manual_button_style);
+
+    ButtonStyle updates_button_style = {};
+    updates_button_style.width = layout.check_updates_button.width;
+    DrawButton(framebuffer,
+               raw_width,
+               raw_height,
+               portrait_width,
+               portrait_height,
+               layout.check_updates_button.x,
+               layout.check_updates_button.y,
+               state.check_updates_button,
+               updates_button_style);
 
     DrawGlobalFooter(framebuffer,
                      raw_width,
