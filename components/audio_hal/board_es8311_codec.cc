@@ -39,6 +39,7 @@ Es8311Codec::Es8311Codec(void* i2c_master_handle, i2c_port_t i2c_port,
         .port = i2c_port,
         .addr = es8311_addr,
         .bus_handle = i2c_master_handle,
+        .clock_speed_hz = 0,  // 0: the component's 100 kHz, as before esp_codec_dev 1.6.2
     };
     ctrl_if_ = audio_codec_new_i2c_ctrl(&i2c_cfg);
     assert(ctrl_if_ != NULL);

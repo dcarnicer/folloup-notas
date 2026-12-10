@@ -80,3 +80,10 @@ CONFIG_FATFS_API_ENCODING_UTF_8=y
 # FillPortraitRect). -Os overall keeps the app under Launcher's 3.2 MB slot (-O2 overall
 # is 3.4 MB); components/epaper_ui adds -O2 for the renderer, the hot path.
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+
+# esp_audio_codec 2.7.0 adds G.726 and Microsoft ADPCM, on by default and linked by the
+# *_register_default() calls. System sounds only decode MP3; keep the image from growing.
+# CONFIG_AUDIO_DECODER_G726_SUPPORT is not set
+# CONFIG_AUDIO_DECODER_MS_ADPCM_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_G726_SUPPORT is not set
+# CONFIG_AUDIO_ENCODER_MS_ADPCM_SUPPORT is not set
