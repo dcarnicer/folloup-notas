@@ -43,7 +43,7 @@
       "url": "https://github.com/mach1na/chroninkle",
       "branch": "main",
       "baseline": "e421df7",
-      "reviewed": "2026-12-09: sleep fixes 651c4e1, d5da012, aeab123 ported; partial-refresh idea from 88022c8 reimplemented. The rest (v2 UI, lock-screen todo summary 4127e44) not ported.",
+      "reviewed": "2026-12-09: sleep fixes 651c4e1, d5da012, aeab123 ported; partial-refresh idea from 88022c8 reimplemented; later that day 4d27200 (stack), 78e2773 (6 s power-off) and 18890d9 (transcription failure reason) ported with their authorship. The rest (v2 UI, lock-screen todo summary 4127e44) not ported. 2026-12-10: no new commits on main.",
       "role": "Most mature fork for this board"
     },
     {
@@ -61,7 +61,7 @@
       "url": "https://github.com/ingmiguelfernando/folloup-waveshare",
       "branch": "folloup-waveshare",
       "baseline": "c4e0b61",
-      "reviewed": "2026-12-09: Latin-1 glyphs c1265af ported; Wi-Fi and portal fixes from eb113b9, 4111a83, c6e3a24, d1c8432 and the scan-safe connect of 957a647 adapted (setup AP stays open unless FOLLOWUP_WIFI_AP_PASSWORD is set). Not ported: per-device AP password, USB-storage SD timing fix (eb113b9), book and Bible readers, SHTC3, OTA, CI.",
+      "reviewed": "2026-12-09: Latin-1 glyphs c1265af ported; Wi-Fi and portal fixes from eb113b9, 4111a83, c6e3a24, d1c8432 and the scan-safe connect of 957a647 adapted; later the same day the per-device AP password (957a647), the USB-storage SD timing fix (eb113b9) and SHTC3 (701d2aa, 16481a5) were ported with their authorship. Not ported: book and Bible readers, their OTA, CI. 2026-12-10: no new commits.",
       "role": "Waveshare fork with Spanish text, readers and portal fixes"
     }
   ]
