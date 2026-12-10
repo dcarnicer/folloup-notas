@@ -1,7 +1,7 @@
 # Agent Notes
 
 Read `docs/app-architecture.md` before changing the firmware architecture,
-component boundaries, BQ27220 integration, board wiring, partition layout, or
+component boundaries, AXP2101 integration, board wiring, partition layout, or
 ESP-IDF configuration.
 
 Keep `main/app_shell.cpp` as an orchestration layer. Before adding logic there,
@@ -39,3 +39,9 @@ When porting, keep the original author (`git cherry-pick -x`, or `--author` when
 adapting by hand), add the credit to the README, and after the review move that
 source's `baseline` forward and say what was done in `reviewed`. Never flash an
 upstream change without testing it on the board.
+
+## Releases (notas-voz)
+
+Follow `docs/release-checklist.md` step by step, smoke tests on the board
+included. Pushing, tagging and publishing a release need the maintainer's
+go-ahead every time.

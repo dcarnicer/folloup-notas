@@ -24,12 +24,15 @@ This is a personal fork for the Waveshare ESP32-S3-ePaper-3.97, built on the Fol
 - **Stability fixes** from Chroninkle and ingmiguel: a larger `input_callbacks` stack (page entry overflowed it), the AXP2101 6 s emergency hold really powers off, OTG initialises the SD card like the app mount, and the boot log names the reset reason.
 - **Updates from this fork's releases:** Settings → Updates (or `ota check` on the console) looks for a newer release on GitHub. Installed on its own, the board downloads and installs it, and rolls back if the new image fails before Wi-Fi connects or five minutes pass; under Launcher it only says which version is out. See [Updates and releases](#updates-and-releases).
 - **Lock screen picture:** a BMP from the SD card instead of the clock, which stops while the panel sleeps; it shares CrossPoint's sleep images. See [Lock screen picture](#lock-screen-picture).
+- **Runs under [Launcher](https://github.com/bmorcelli/Launcher)** next to CrossPoint: the app image stays within FolloUp's 3.2 MB Launcher slot (the release script refuses a bigger one), the rocker held 3 s goes back to Launcher, and updates under Launcher only report the new version. See [Under Launcher](#under-launcher).
+- **Remote testing:** screenshots from any build, and button presses and sleep control from a test build, over the USB console. See [Remote testing](#remote-testing).
+- **Followed upstreams and a release checklist:** a fixed checker for the forks this one draws from, pinned component versions and smoke tests before every release. See [Maintaining this fork](#maintaining-this-fork).
 
 See [Credits and license](#credits-and-license).
 
 ## One-Sentence Positioning
 
-**Followup is a voice-first thought-capture companion on always-on ePaper: record ideas, to-dos, and notes in the moment, use local transcription and summaries, and keep the ones that matter in front of you as stickies.**
+**Followup is a voice-first thought-capture companion on always-on ePaper: record ideas, to-dos, and notes in the moment, have them transcribed and turned into Markdown notes and summaries by the AI providers you choose, and keep the ones that matter in front of you as stickies.**
 
 ## What It Is Suitable For
 
@@ -76,7 +79,8 @@ Pin your follow-ups to the ePaper display as sticky notes. Because the screen is
 | Note | Keep a quick thought or reminder, transcribed and summarized |
 | Follow-up | Flag the items that matter so they stay top of mind |
 | Stickies | Display your active follow-ups on the ePaper as always-on reminders |
-| Summaries | Let Ollama condense long recordings into a glanceable summary |
+| Markdown notes | Get every capture as a tidy note in `notas/` on the SD card, ready for Obsidian |
+| Summaries | Let your LLM condense long recordings into a glanceable summary |
 
 ## Brief Specifications
 
@@ -92,12 +96,10 @@ Followup runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com
 | Interaction | Buttons only — this board has no touchscreen (see [Controls](#controls)) |
 | Connectivity | 2.4GHz Wi-Fi (802.11 b/g/n), Bluetooth 5 (LE) |
 | Audio | ES8311 codec, onboard microphone, NS4150B amplifier, speaker header |
-| Sensors | QMI8658 6-axis IMU, PCF85063 real-time clock |
+| Sensors | QMI8658 6-axis IMU, PCF85063 real-time clock, SHTC3 temperature and humidity |
 | Power | AXP2101 PMIC, 3.7V lithium battery (MX1.25 connector), USB-C charging |
 | Storage | microSD card (recordings, transcripts, summaries) |
-| AI | Self-hosted Diction/Parakeet or Whisper for transcription; Ollama for text |
-
-The board also carries an SHTC3 temperature/humidity sensor on the shared I2C bus; Settings shows its reading.
+| AI | Any OpenAI-compatible speech-to-text API (Groq Whisper by default) and any OpenAI-compatible LLM, called directly from the device |
 
 ## Controls
 
@@ -166,7 +168,7 @@ and white, so 480 x 800 portrait BMPs look best. A file that cannot be read is s
 
 ## Product Value Summary
 
-The value of Followup is a quiet, always-visible place to catch your thoughts and keep the important ones in front of you. Instead of losing an idea to a forgotten note app or burying a task in a notification stream, you speak it in the moment, let your local servers turn it into text and a summary, and keep everything private on your SD card.
+The value of Followup is a quiet, always-visible place to catch your thoughts and keep the important ones in front of you. Instead of losing an idea to a forgotten note app or burying a task in a notification stream, you speak it in the moment, let the providers you chose turn it into text, a Markdown note and a summary, and keep everything on your SD card.
 
 Ideas get a vibe check so you only carry forward what still matters. Tasks and notes become follow-ups so you stay on track. And the ones you care about most sit on the ePaper as stickies — a steady, low-interruption reminder of what's next.
 
@@ -198,8 +200,9 @@ is used), or from the USB console with `wifi-join "SSID" password`.
 
 [`scripts/flash-waveshare.sh`](scripts/flash-waveshare.sh) finds the board by its USB
 serial number (its MAC), backs up the whole flash, erases it and flashes the build — the
-erase is required when coming from CrossPoint, whose partition table differs. To update
-only the app and keep Wi-Fi and keys, write `build/folloup_sticky.bin` at `0x20000` and
+erase is required when coming from CrossPoint, whose partition table differs. It is for a
+standalone install; under Launcher see [Under Launcher](#under-launcher). To update
+only the app of a standalone install and keep Wi-Fi and keys, write `build/folloup_sticky.bin` at `0x20000` and
 `build/ota_data_initial.bin` at `0xf000`: after an over-the-air update the board may be
 running from the second slot, and the reset `otadata` sends it back to the first.
 
@@ -209,6 +212,23 @@ then release it. After flashing, reconnect normally if it remains in download mo
 This fork includes a startup memory fix: the retained 48 KB display image lives
 in PSRAM, leaving internal RAM for Wi-Fi and task stacks. The live image and SPI
 DMA staging buffer remain in internal RAM.
+
+### Under Launcher
+
+On a board running [Launcher](https://github.com/bmorcelli/Launcher), FolloUp is one more app
+in Launcher's own partition table, next to CrossPoint for example:
+
+- **Install or update:** copy `folloup-notas-ws397-ota.bin` from a release (or
+  `build/folloup_sticky.bin`) to the SD card and install it from Launcher. Wi-Fi, keys and
+  settings stay in the NVS.
+- **Over USB:** write the app image at FolloUp's slot only, whose offset Launcher's partition
+  list shows. Never write at `0x10000`, which is Launcher itself, and do not use
+  `scripts/flash-waveshare.sh`, which erases the whole flash.
+- **Size:** FolloUp's slot is 3.2 MB (`0x320000`). The image is at 96 % of it (1.1.1), so new
+  features and dependency updates are checked against it; `release.py` refuses an image that
+  does not fit.
+- **Going back to Launcher:** see [Controls](#controls). The update check only reports
+  new versions here; FolloUp never writes to the flash Launcher manages.
 
 ## Updates and releases
 
@@ -272,6 +292,34 @@ The test build starts held awake (`awake on`): light sleep drops the S3's USB li
 console with it, so an ordinary build cannot be reached while it sleeps. Run the script
 with a Python that has pyserial (the ESP-IDF environment does); it finds the board by its
 USB serial number and opens the port without resetting it.
+
+## Maintaining this fork
+
+### Upstreams
+
+`python3 scripts/check_upstreams.py` fetches the projects this fork draws from and lists the
+commits after the last reviewed one of each (`scripts/upstreams.json`): the original author's
+current project and first FolloUp, the Waveshare port this fork comes from, and the forks on
+this board (alexkibler, Chroninkle, renjith100, ingmiguelfernando). Ports keep their original
+authorship and are credited below. The rules are in [AGENTS.md](AGENTS.md#upstreams-notas-voz).
+
+### Dependencies
+
+ESP-IDF v5.5.4 and these components from the
+[ESP Component Registry](https://components.espressif.com). `dependencies.lock` is not
+tracked, so the constraints are what a release resolves:
+
+| Component | Constraint | Used by | Notes |
+|---|---|---|---|
+| `espressif/esp_codec_dev` | `~1.6.2` | `audio_hal` | ES8311 at 16 kHz with a 256x MCLK; since 1.6 an unsupported MCLK/rate fails the open |
+| `espressif/esp_audio_codec` | `~2.7.0` | `system_sound_service` | Only MP3 is decoded (sound cues); the G.726 and MS ADPCM codecs added in 2.7 are off in `sdkconfig.defaults` |
+| `espressif/button` | `~4.2.3` | `button_service` | GPIO buttons without its power-save mode |
+| `espressif/esp_tinyusb` | `^2.0.0` | `storage_service` | SD card over USB (OTG); 3.x is a new major, not adopted yet |
+
+### Releases
+
+Every release follows [docs/release-checklist.md](docs/release-checklist.md): sources,
+dependencies, version, a dry run and smoke tests on the board before anything is published.
 
 ## Credits and license
 

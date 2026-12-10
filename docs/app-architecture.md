@@ -65,8 +65,9 @@ onboarding, and a set of feature pages plus overlays) built on:
 - A `timezone_service` component that owns timezone settings, SNTP sync,
   system-time updates, PCF85063 RTC writeback, and backend HTTP routes for time
   settings/runtime state.
-- A `local_ai_service` component that owns persisted transcription/Ollama endpoints,
-  the transcription bearer token, server readiness probes and blocking HTTP calls.
+- A `local_ai_service` component that owns the persisted OpenAI-compatible
+  speech-to-text and LLM settings (base URL, model and API key of each), readiness
+  probes and the blocking HTTPS calls, on PSRAM worker stacks.
   See `docs/local-ai-service.md` for its routes and request formats.
 - A `recording_service` component that owns voice-input recording state,
   pre-roll buffering, PSRAM-backed clips, input-level tracking, and WAV export
@@ -78,8 +79,12 @@ onboarding, and a set of feature pages plus overlays) built on:
   (listing, metadata, follow-up flags) surfaced by the Notes/Todos/Follow-up
   pages and the sticky-note overlay.
 - A `transcription_service` and a `summary_service` component that own the
-  local-server transcription and summary flows respectively (these live in
-  their own components, not inside `local_ai_service`).
+  transcription and summary flows respectively (these live in their own
+  components, not inside `local_ai_service`).
+- A `note_service` component that turns each transcript into a Markdown note in
+  `notas/` on the SD card through the LLM. See `docs/markdown-notes.md`.
+- An `ota_service` component that checks this fork's GitHub releases and, when
+  the firmware runs on its own, installs them with rollback (see below).
 - A ported mono SSD1677 e-paper panel driver. On this board the panel owns a
   dedicated SPI3 bus, so there is no shared-bus serialization to do — the
   Sticky's `shared_bus_service` has no counterpart here.
@@ -1076,6 +1081,11 @@ Current scope:
 - expose `OutputData(...)` for playback and the capture side for recording
 - expose output volume control
 
+The codec runs at 16 kHz with MCLK at 256x the sample rate (4.096 MHz). Since
+`esp_codec_dev` 1.6 an MCLK/rate pair missing from the ES8311 coefficient table
+fails `esp_codec_dev_open()` (an `ESP_ERROR_CHECK` here) instead of running with
+a wrong coefficient, so check the table before changing either.
+
 The board keeps codec output (and therefore the PA) enabled for the codec's
 lifetime. Per-event PA toggling was rejected: cues and clip playback share the
 output, and toggling clipped whichever stream started second.
@@ -1086,7 +1096,9 @@ This component owns the decoded sound-cue catalog and streams cues to the codec.
 
 Current scope:
 
-- decode and cache the built-in cue set
+- decode and cache the built-in cue set (MP3, through `esp_audio_codec`'s simple
+  decoder; the codecs this firmware does not use are turned off in
+  `sdkconfig.defaults` to keep the image within the Launcher slot)
 - play a cue, optionally with a completion callback reporting whether the cue
   completed, was debounced, superseded, interrupted, or failed
 - serialize cue playback so two cues cannot interleave on the output
@@ -1545,8 +1557,16 @@ by `scripts/release.py`) report it plain; any other build reports
 Configuration is file-based and should stay reproducible:
 
 - `sdkconfig.defaults` captures the intended project defaults.
+- `sdkconfig.notas.example` holds the AI provider defaults releases are built
+  with (no keys); a local, untracked `sdkconfig.notas` can override it.
+- `sdkconfig.test` adds the remote-testing hooks for the `build-test` build.
 - `sdkconfig` captures the resolved ESP-IDF configuration.
-- `partitions.csv` defines the OTA partition table.
+- `partitions.csv` defines the OTA partition table of a standalone install;
+  under Launcher, Launcher's own table applies and the app must fit FolloUp's
+  3.2 MB slot.
+- The managed components are resolved from the constraints in each
+  `idf_component.yml`; `dependencies.lock` is not tracked. The current list is in
+  the README's Dependencies section.
 
 Project-specific Kconfig options live under `Folloup Settings`. Auto-sleep
 currently exposes reproducible build-time defaults for display sleep and light
