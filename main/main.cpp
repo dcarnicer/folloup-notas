@@ -1,5 +1,6 @@
 #include "app_shell.h"
 #include "device_console.h"
+#include "power_service.h"
 
 #include "esp_err.h"
 #include "esp_log.h"
@@ -20,6 +21,9 @@ bool RunningUnderLauncher()
 
 extern "C" void app_main(void)
 {
+    // After a shutdown, only a held BOOT gets past here; a short press sleeps again.
+    power_service::ContinueBootAfterShutdown();
+
     esp_err_t err = nvs_flash_init();
     if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         if (RunningUnderLauncher()) {

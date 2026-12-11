@@ -103,7 +103,7 @@ Followup runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com
 
 ## Controls
 
-Followup is driven by a rocker, the BOOT button and the PWR button. On this board **PWR and BOOT reach the ESP32 on the same line (GPIO0)**: the AXP2101 never reports PWR presses to the firmware (neither through its IRQ line nor its latched status registers), so both buttons behave the same. Holding PWR does not power the board off either: the PMIC is set to cut power after a 6 s hold, but while the board is on it never sees the key, on battery or USB (checked on 2026-12-11 with a test firmware that logged every PMIC interrupt and the power-off source register). To switch off, use the shutdown confirmation (rocker middle held 3 s, standalone).
+Followup is driven by a rocker, the BOOT button and the PWR button. On this board **PWR and BOOT reach the ESP32 on the same line (GPIO0)**: the AXP2101 never reports PWR presses to the firmware (neither through its IRQ line nor its latched status registers), so both buttons behave the same. Holding PWR does not power the board off either: the PMIC is set to cut power after a 6 s hold, but while the board is on it never sees the key, on battery or USB (checked on 2026-12-11 with a test firmware that logged every PMIC interrupt and the power-off source register). To switch off, use the shutdown confirmation (rocker middle held 3 s, standalone). Switching off is a deep sleep, not a PMIC power-off: after a PMIC power-off only PWR turns this board on, and PWR holds GPIO0 low while the ESP32 starts, so it boots into ROM download mode. Hold BOOT about two seconds to turn the board back on; a short press is ignored and it goes back to sleep.
 
 | Control | Action |
 | --- | --- |
@@ -114,7 +114,7 @@ Followup is driven by a rocker, the BOOT button and the PWR button. On this boar
 | BOOT or PWR, double press | Lock the screen and put the panel to sleep, or unlock |
 | Any key while the panel sleeps | Only wakes it; BOOT/PWR on a locked board also unlocks, straight to the previous screen |
 | BOOT or PWR, press and hold | Record — recording starts on the hold and stops when you let go |
-| PWR, hold 1 s while off | Power on (PMIC) |
+| BOOT, held about 2 s while off | Turn on (a short press is ignored). If the battery ran flat, plug in USB instead |
 
 Going back to Launcher follows Launcher's own boot settings, which its bootloader reads from the
 shared NVS namespace `launcher` (the same logic as CrossPoint's "exit to Launcher"):

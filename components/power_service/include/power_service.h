@@ -71,7 +71,19 @@ void LogDebugStatus();
 esp_err_t SetChargerEnabled(bool enabled);
 esp_err_t ReadRtcTime(std::tm* out_time);
 esp_err_t WriteRtcTime(const std::tm& time);
+
+// The board's "off": deep sleep with the PMIC rails left on, woken by BOOT (PWR pulls the same
+// GPIO0). Not an AXP2101 power-off: that cuts the rails even on USB, and afterwards only PWR
+// turns the board on, but PWR holds GPIO0 low while the ESP32 starts, so it boots into ROM
+// download mode and needs a computer to get out. Returns only if the sleep could not start.
 esp_err_t RequestShutdown();
+
+// First thing in app_main. After RequestShutdown(), a wake goes on to start FolloUp only if BOOT
+// is still held 1.5 s after the wake, so a brushed key does not turn the board on; a short press
+// puts it back to sleep. It then waits for the key to be let go, or the button
+// service would take the hold for a recording. It also releases the pin RequestShutdown() held
+// through the sleep, which is harmless on any other boot.
+void ContinueBootAfterShutdown();
 
 }  // namespace power_service
 

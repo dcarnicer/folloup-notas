@@ -74,6 +74,7 @@ Launcher's partition list). Never write at `0x10000`: that is Launcher.
 | SD over USB | OTG mode | Settings → Enable OTG, then Disable OTG | The card mounts on the computer and back on the board |
 | Sensors | Battery, charging, SHTC3 | Settings | Plausible values |
 | Lock picture | Lock with a BMP in `bloqueo/` | `key boot double` | The picture, battery and Wi-Fi row |
+| Shutdown | Standalone: FN held 3 s, confirm; then tap BOOT, then hold BOOT about 2 s; once on battery | By hand (the USB port goes away while off) | A tap leaves it off; the hold boots it with Wi-Fi and sound cues; it never lands in download mode (**release image**) |
 | Sleep | Display sleep at 3 min, light sleep at 30 min, wake | Normal build, `awake off` on the test build | Wakes to the previous screen and reconnects Wi-Fi (**release image**) |
 | Updates | Check against GitHub | `cmd ota status`, `cmd ota check` | Under Launcher: only reports the version |
 | Launcher install | Install `folloup-notas-ws397-ota.bin` from the SD card with Launcher | Launcher | Boots and keeps Wi-Fi and keys (**release image**) |

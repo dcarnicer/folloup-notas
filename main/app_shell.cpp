@@ -1713,9 +1713,18 @@ void ShutdownTask(void*)
             ESP_LOGW(kTag, "Shutdown indicator refresh failed: %s",
                      esp_err_to_name(status_bar_err));
         }
-        ESP_LOGW(kTag, "Power button release settled; releasing power hold");
+        // Shutdown is a deep sleep (power_service::RequestShutdown): radio and panel down first,
+        // as before light sleep.
+        wifi_service::PrepareForLightSleep();
+        const esp_err_t panel_err = display_service::EnterDisplaySleep();
+        if (panel_err != ESP_OK) {
+            ESP_LOGW(kTag, "Panel sleep before shutdown failed: %s", esp_err_to_name(panel_err));
+        }
+        ESP_LOGW(kTag, "Power button release settled; shutting down");
         const esp_err_t err = power_service::RequestShutdown();
         if (err != ESP_OK) {
+            (void)display_service::WakeDisplay();
+            wifi_service::RecoverAfterLightSleep();
             overlay_runtime::SetShutdownRequestInProgress(false);
             status_bar_runtime::SetShutdownIndicatorVisible(false);
             const esp_err_t clear_err =
@@ -1726,9 +1735,6 @@ void ShutdownTask(void*)
                          esp_err_to_name(clear_err));
             }
             ESP_LOGW(kTag, "Shutdown request failed: %s", esp_err_to_name(err));
-        } else {
-            overlay_runtime::SetShutdownRequestInProgress(false);
-            ESP_LOGW(kTag, "Shutdown request returned; board may still be powered");
         }
     }
 }

@@ -3,13 +3,18 @@
 #include <mutex>
 
 #include "axp2101.h"
+#include "driver/gpio.h"
+#include "driver/rtc_io.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
+#include "esp_timer.h"
 #include "followup_task_config.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "pcf85063.h"
 #include "waveshare_board.h"
+#include "waveshare_board_config.h"
 
 namespace power_service {
 namespace {
@@ -17,6 +22,15 @@ namespace {
 constexpr const char* kTag = "PowerService";
 constexpr uint16_t kLowBatteryPercentThreshold = 10;
 constexpr TickType_t kShutdownSettleDelay = pdMS_TO_TICKS(200);
+
+// Shutdown is a deep sleep woken by BOOT (see RequestShutdown in power_service.h).
+constexpr gpio_num_t kWakeKey = WAVESHARE_BUTTON_ACTION_PIN;
+constexpr gpio_num_t kAmpEnablePin = WAVESHARE_AUDIO_PA_PIN;
+// Counted from app_main, which starts about 1 s after the wake (PSRAM test included): a tap is
+// over before it, and the key has to be held about 1.5 s in all. esp_timer starts at app start,
+// not at the wake.
+constexpr int64_t kWakeHoldUs = 500 * 1000;
+constexpr int64_t kWakeKeyReleaseWaitUs = 5 * 1000 * 1000;
 
 // Battery/RTC telemetry rides the shared sensor I2C bus and reads slowly under
 // load. A dedicated low-priority task polls it in the background and caches the
@@ -264,7 +278,76 @@ esp_err_t ClearRtcInterruptsForShutdown()
     return ESP_OK;
 }
 
+bool WakeKeyDown()
+{
+    return gpio_get_level(kWakeKey) == 0;
+}
+
+// Deep sleep until BOOT goes low. The speaker amp enable is not an RTC pin and would float
+// while asleep, so it is held low; ContinueBootAfterShutdown() lets go of it. The wake key's
+// pull-up lives in the RTC domain, which must stay powered. Returns only on failure.
+esp_err_t SleepUntilWakeKey()
+{
+    gpio_set_direction(kAmpEnablePin, GPIO_MODE_OUTPUT);
+    gpio_set_level(kAmpEnablePin, 0);
+    gpio_hold_en(kAmpEnablePin);
+    gpio_deep_sleep_hold_en();
+
+    rtc_gpio_pullup_en(kWakeKey);
+    rtc_gpio_pulldown_dis(kWakeKey);
+    esp_err_t err = esp_sleep_pd_config(ESP_PD_DOMAIN_RTC_PERIPH, ESP_PD_OPTION_ON);
+    if (err == ESP_OK) {
+        err = esp_sleep_enable_ext1_wakeup_io(1ULL << kWakeKey, ESP_EXT1_WAKEUP_ANY_LOW);
+    }
+    if (err != ESP_OK) {
+        ESP_LOGE(kTag, "Cannot arm the BOOT wake-up: %s", esp_err_to_name(err));
+        gpio_hold_dis(kAmpEnablePin);
+        gpio_deep_sleep_hold_dis();
+        return err;
+    }
+    esp_deep_sleep_start();
+    return ESP_FAIL;  // not reached
+}
+
 }  // namespace
+
+void ContinueBootAfterShutdown()
+{
+    gpio_hold_dis(kAmpEnablePin);
+    gpio_deep_sleep_hold_dis();
+
+    if (esp_reset_reason() != ESP_RST_DEEPSLEEP ||
+        esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) {
+        return;
+    }
+
+    // ext1 left the key on the RTC mux; read it as a plain input again.
+    rtc_gpio_deinit(kWakeKey);
+    const gpio_config_t key_config = {
+        .pin_bit_mask = 1ULL << kWakeKey,
+        .mode = GPIO_MODE_INPUT,
+        .pull_up_en = GPIO_PULLUP_ENABLE,
+        .pull_down_en = GPIO_PULLDOWN_DISABLE,
+        .intr_type = GPIO_INTR_DISABLE,
+    };
+    gpio_config(&key_config);
+
+    const int64_t start = esp_timer_get_time();
+    while (WakeKeyDown()) {
+        if (esp_timer_get_time() - start >= kWakeHoldUs) {
+            ESP_LOGI(kTag, "BOOT held on wake: starting");
+            const int64_t held_at = esp_timer_get_time();
+            while (WakeKeyDown() && esp_timer_get_time() - held_at < kWakeKeyReleaseWaitUs) {
+                vTaskDelay(pdMS_TO_TICKS(20));
+            }
+            return;
+        }
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+
+    ESP_LOGI(kTag, "Woken by a short press: back to sleep");
+    (void)SleepUntilWakeKey();  // on failure, just start
+}
 
 esp_err_t Init()
 {
@@ -455,23 +538,15 @@ esp_err_t RequestShutdown()
         ESP_LOGW(kTag, "Continuing shutdown after RTC clear failure");
     }
 
-    Axp2101* pmic = waveshare_board::GetPmic();
-    if (pmic == nullptr) {
-        ESP_LOGE(kTag, "PMIC unavailable; cannot power off");
-        return ESP_ERR_INVALID_STATE;
-    }
-
-    // The AXP2101 cuts every rail on shutdown(). On battery the board goes dark
-    // here and never returns; while VBUS is present the PMIC keeps the rail fed
-    // and the call returns, leaving the device running (as intended — you cannot
-    // fully power off a USB-powered board).
+    // Deep sleep, not Axp2101::PowerOff(): see RequestShutdown in power_service.h. A key still
+    // down would wake the board at once, so wait (bounded) for BOOT to be let go.
     s_power_hold_enabled = false;
-    ESP_LOGW(kTag, "Powering off via AXP2101 (unplug USB to fully power down)");
     vTaskDelay(kShutdownSettleDelay);
-    pmic->PowerOff();
-
-    ESP_LOGW(kTag, "AXP2101 power-off returned; board still powered (VBUS present)");
-    return ESP_OK;
+    for (int i = 0; i < 250 && WakeKeyDown(); ++i) {
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+    ESP_LOGW(kTag, "Shutting down: deep sleep until BOOT is held");
+    return SleepUntilWakeKey();
 }
 
 }  // namespace power_service

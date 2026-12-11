@@ -464,7 +464,8 @@ The current early startup sequence is:
   `timezone_service` so network time sync starts after station connectivity is
   available.
 - Runs a small shutdown task so button callbacks can request shutdown without
-  directly executing the PMIC power-off sequence.
+  directly executing the shutdown sequence (Wi-Fi and panel down, then
+  `power_service::RequestShutdown()`).
 - Seeds the status bar and footer state (no refresh), then renders the first
   screen with a single **full** refresh as the first thing the panel paints, and
   finally sets `s_startup_complete`. On first boot (NVS `app_state`/`onboarded`
@@ -508,8 +509,8 @@ Current app-level button interactions are:
   longer Back.
 - A `BOOT` double click toggles the lock screen (the original FolloUp gesture);
   while it is up, a single click unlocks too. `PWR` shares `GPIO0` with `BOOT` on
-  this board and never reaches the firmware as an AXP2101 interrupt; a 6 s hold
-  powers off in the PMIC.
+  this board and never reaches the firmware as an AXP2101 interrupt, and holding
+  it does not power the board off.
 - `FN` held 3 s and released goes back to Launcher (when running under it) or
   opens the shutdown confirmation. Recording is exclusive to `BOOT`.
 - Pressing and holding `BOOT` arms then starts the recording-session flow;
@@ -530,7 +531,7 @@ Current app-level button interactions are:
   repainted.
 
 Shutdown still runs through the deferred AppShell shutdown task so the
-PMIC power-off sequence does not execute inside the button callback. The
+shutdown sequence does not execute inside the button callback. The
 shutdown chord now routes through the app-owned input/overlay path first, and
 only a confirmed modal action notifies the task. The task waits briefly before
 calling `power_service::RequestShutdown()` so the analog button/Q2 bootstrap
@@ -782,7 +783,7 @@ On single-core builds, the shared task config maps the app core back to CPU0.
 | `record_capture` | `recording_service` | 5 | CPU1 | Timing-sensitive microphone capture, pre-roll, and clip buffering. |
 | `axp2101_irq` | `axp2101` | 2 | CPU1 | PMIC interrupt servicing, including power-key short/long press. |
 | `app_sleep` | `device_sleep_runtime` | 4 | CPU1 | Display sleep, light-sleep entry/exit, and wake recovery actions. |
-| `app_shutdown` | `app_shell` | 4 | CPU1 | Deferred PMIC power-off after the shutdown modal is confirmed. |
+| `app_shutdown` | `app_shell` | 4 | CPU1 | Deferred shutdown (deep sleep) after the shutdown modal is confirmed. |
 | `sleep_motion` | `device_sleep_runtime` | 3 | CPU1 | 200 ms IMU polling and motion/stillness classification. |
 | `wifi_transition` | `wifi_service` | 3 | CPU0 | Wi-Fi station/AP/stop/disconnect transitions. |
 | `wifi_callbacks` | `wifi_service` | 3 | CPU0 | App-facing Wi-Fi event delivery outside ESP event callbacks. |
@@ -1018,11 +1019,18 @@ and have no counterpart here.
 `power_service::RequestShutdown()` is the app-facing shutdown entry point,
 reached from the shutdown confirmation modal (the rocker middle held 3 s when
 standalone; on boards whose PMIC sees `PWR`, a long `PWR` press). It
-first clears and disables PCF85063 alarm/timer interrupt sources, then calls
-`Axp2101::PowerOff()`, which cuts every rail. On battery the board goes dark
-there and never returns; while VBUS is present the PMIC keeps the rail fed, so
-the call can return with the board still powered -- the log says as much, and
-unplugging USB completes the power-down.
+first clears and disables PCF85063 alarm/timer interrupt sources, then puts the
+ESP32 in deep sleep with the PMIC rails left on, woken by `BOOT` (`GPIO0`, ext1);
+the speaker amp enable (`GPIO39`, not an RTC pin) is held low through the sleep.
+AppShell has already stopped Wi-Fi and put the panel to sleep. It does not call
+`Axp2101::PowerOff()`: that cuts every rail even on USB, and afterwards only `PWR`
+turns the board on, but `PWR` holds `GPIO0` low while the ESP32 starts, so it
+boots into ROM download mode (seen on 2026-12-11; plugging USB in does boot
+normally). `power_service::ContinueBootAfterShutdown()`, the first call in
+`app_main`, lets an ext1 wake go on only if `BOOT` is still held half a second
+into `app_main`, which starts about 1 s after the wake (a short press sleeps
+again, as CrossPoint does), then waits for the key
+to be let go so the button service does not take the hold for a recording.
 ### `components/button_service`
 
 This C++ component owns app-facing button initialization and logging. It uses

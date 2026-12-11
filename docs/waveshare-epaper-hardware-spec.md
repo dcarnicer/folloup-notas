@@ -156,8 +156,10 @@ These are the PMIC outputs the firmware enables at bring-up:
 
 Shutdown model (hybrid):
 
-- power on from the PMIC hardware key path
-- firmware-confirmed shutdown before PMIC power-off for the normal in-app flow
+- "off" is a firmware-confirmed deep sleep with the PMIC rails on, woken by BOOT
+  held about 2 s; the firmware never asks the PMIC to power off, because after a
+  PMIC power-off only PWR (or plugging USB in) turns the board on, and PWR holds
+  `GPIO0` low while the ESP32 starts, which selects ROM download mode
 - no forced fallback on this board: the PMIC is configured for a `6s` power-key
   long-press shutdown, but while the board is on it never sees the PWR key (PWR only
   pulls `GPIO0`, like BOOT; checked on 2026-12-11, on battery and on USB)
