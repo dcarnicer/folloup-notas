@@ -21,7 +21,7 @@ This is a personal fork for the Waveshare ESP32-S3-ePaper-3.97, built on the Fol
 - **Temperature and humidity:** Settings shows the onboard SHTC3 sensor (read every 30 s, never blocking the UI), with `CONFIG_FOLLOWUP_SHTC3_TEMPERATURE_OFFSET_TENTHS` to trim its warm bias next to the SoC and charger.
 - **Setup access point with a password per board:** generated on first boot and kept in NVS; the screen shows SSID, password and URL whenever the access point turns on. The portal is where the AI keys are typed, so it is no longer an open network.
 - **Why a transcription failed** is kept with the recording and shown on its Details page, instead of only in a passing toast.
-- **Stability fixes** from Chroninkle and ingmiguel: a larger `input_callbacks` stack (page entry overflowed it), the AXP2101 6 s emergency hold really powers off, OTG initialises the SD card like the app mount, and the boot log names the reset reason.
+- **Stability fixes** from Chroninkle and ingmiguel: a larger `input_callbacks` stack (page entry overflowed it), OTG initialises the SD card like the app mount, and the boot log names the reset reason.
 - **Updates from this fork's releases:** Settings → Updates (or `ota check` on the console) looks for a newer release on GitHub. Installed on its own, the board downloads and installs it, and rolls back if the new image fails before Wi-Fi connects or five minutes pass; under Launcher it only says which version is out. See [Updates and releases](#updates-and-releases).
 - **Lock screen picture:** a BMP from the SD card instead of the clock, which stops while the panel sleeps; it shares CrossPoint's sleep images. See [Lock screen picture](#lock-screen-picture).
 - **Runs under [Launcher](https://github.com/bmorcelli/Launcher)** next to CrossPoint: the app image stays within FolloUp's 3.2 MB Launcher slot (the release script refuses a bigger one), the rocker held 3 s goes back to Launcher, and updates under Launcher only report the new version. See [Under Launcher](#under-launcher).
@@ -103,7 +103,7 @@ Followup runs on the [Waveshare ESP32-S3-ePaper-3.97](https://docs.waveshare.com
 
 ## Controls
 
-Followup is driven by a rocker, the BOOT button and the PWR button. On this board **PWR and BOOT reach the ESP32 on the same line (GPIO0)**: the AXP2101 never reports PWR presses to the firmware (neither through its IRQ line nor its latched status registers), so both buttons behave the same.
+Followup is driven by a rocker, the BOOT button and the PWR button. On this board **PWR and BOOT reach the ESP32 on the same line (GPIO0)**: the AXP2101 never reports PWR presses to the firmware (neither through its IRQ line nor its latched status registers), so both buttons behave the same. Holding PWR does not power the board off either: the PMIC is set to cut power after a 6 s hold, but while the board is on it never sees the key, on battery or USB (checked on 2026-12-11 with a test firmware that logged every PMIC interrupt and the power-off source register). To switch off, use the shutdown confirmation (rocker middle held 3 s, standalone).
 
 | Control | Action |
 | --- | --- |
@@ -115,7 +115,6 @@ Followup is driven by a rocker, the BOOT button and the PWR button. On this boar
 | Any key while the panel sleeps | Only wakes it; BOOT/PWR on a locked board also unlocks, straight to the previous screen |
 | BOOT or PWR, press and hold | Record — recording starts on the hold and stops when you let go |
 | PWR, hold 1 s while off | Power on (PMIC) |
-| PWR, hold 6 s | Hardware power-off from the PMIC (on battery; USB may keep it powered) |
 
 Going back to Launcher follows Launcher's own boot settings, which its bootloader reads from the
 shared NVS namespace `launcher` (the same logic as CrossPoint's "exit to Launcher"):

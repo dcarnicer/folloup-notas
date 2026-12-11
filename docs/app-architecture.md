@@ -438,7 +438,8 @@ The current early startup sequence is:
 - Initializes `imu_service` and logs three direct IMU samples for bring-up.
 - Initializes `power_key_runtime`, attaching the PMIC power-key handler that
   routes a short press to the lock screen and a long press to the shutdown
-  confirmation.
+  confirmation. On this board it never fires: the AXP2101 does not see `PWR`
+  while the board is on (`PWR` acts as `BOOT` on `GPIO0`).
 - Starts the auto-sleep runtime, which wires `device_sleep_service`, polls IMU
   samples for inactivity, owns the auto-sleep worker task, and handles display
   sleep/light sleep actions.
@@ -1015,7 +1016,8 @@ GPIOs to configure and no power-input ADC to sense -- both were Sticky-specific
 and have no counterpart here.
 
 `power_service::RequestShutdown()` is the app-facing shutdown entry point,
-reached from the shutdown confirmation modal that a long `PWR` press opens. It
+reached from the shutdown confirmation modal (the rocker middle held 3 s when
+standalone; on boards whose PMIC sees `PWR`, a long `PWR` press). It
 first clears and disables PCF85063 alarm/timer interrupt sources, then calls
 `Axp2101::PowerOff()`, which cuts every rail. On battery the board goes dark
 there and never returns; while VBUS is present the PMIC keeps the rail fed, so

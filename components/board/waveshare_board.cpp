@@ -61,29 +61,27 @@ void ConfigurePmicRails(Axp2101* pmic)
     pmic->setChargerTerminationCurr(XPOWERS_AXP2101_CHG_ITERM_25MA);
     pmic->enableButtonBatteryCharge();
 
-    // Hardware power key. Three behaviors layered on one physical key:
-    //   - 1s hold from off powers the board on.
-    //   - Short press and >=1s press each raise a distinct IRQ that the firmware owns
-    //     (lock-screen toggle and shutdown confirmation respectively).
-    //   - A sustained 6s hold lets the PMIC hard-cut the rails, so there is always a
-    //     hardware escape even if the firmware is wedged.
-    // IrqLevelTime is what separates the short IRQ from the long one, so it has to sit
-    // well below the 6s hardware cut for the software path to get a chance.
+    // Hardware power key. On this board the AXP2101 only sees PWR while the board is off:
+    // a 1 s hold powers it on. While it runs, PWR only pulls GPIO0, the same line as BOOT,
+    // and the PMIC raises no IRQ and never powers off, however long the key is held, on
+    // battery or USB (checked on 2026-12-11 with a test firmware that logged every PMIC IRQ
+    // and the power-on/off source registers 0x20/0x21). The factory setting already is a
+    // 6 s hold that powers off (REG22 = 0x06, REG27 = 0x06); it just never gets the key.
+    // The off-time, IRQ timing and power-off-not-restart settings below come from boards
+    // where the PMIC does see PWR (Chroninkle's unit); they are kept as harmless defaults.
+    // To switch off, use the shutdown confirmation (rocker middle held 3 s, standalone).
     pmic->SetPowerKeyPressOffTime(Axp2101::PowerKeyPressOffTime::k6S);
     pmic->SetPowerKeyPressOnTime(Axp2101::PowerKeyPressOnTime::k1S);
     pmic->SetIrqLevelTime(Axp2101::IrqLevelTime::k1S);
     pmic->SetButtonPowerOffEnabled(true);
-    // REG22H bit 0 (0=power off, 1=restart) selects what the 6s PWRON hold above actually
-    // does once it fires. Pin it to power-off explicitly rather than trust the factory EFUSE
-    // default, or the "hardware escape even if firmware is wedged" comment above could be a
-    // reboot instead. (Note: Axp2101Driver::setLongPressPowerOFF(), not the similarly-named
-    // SetButtonPowerOffRestarts() wrapper that used to sit next to it, which is a different
-    // register/feature entirely -- REG10H bit 3, the PWROK pin pull-low function.)
+    // REG22H bit 0 (0=power off, 1=restart): what a long PWRON hold would do if the PMIC saw
+    // one. (Axp2101Driver::setLongPressPowerOFF(), not the PWROK pull-low bit in REG10H.)
     pmic->setLongPressPowerOFF();
 
-    // Power-key IRQs only. VBUS insert/remove is deliberately excluded: nothing consumes
-    // those events, and the PMIC IRQ line is a light-sleep wake source, so enabling them
-    // would wake the board every time USB is plugged or unplugged.
+    // Power-key IRQs only (they never fire for PWR on this board, see above). VBUS
+    // insert/remove is deliberately excluded: nothing consumes those events, and the PMIC
+    // IRQ line is a light-sleep wake source, so enabling them would wake the board every
+    // time USB is plugged or unplugged.
     pmic->EnablePowerKeyIrq(false);
     pmic->ClearIrqStatus();
 }

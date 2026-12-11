@@ -183,9 +183,10 @@ The light-sleep sequence is:
     already moved back to awake.
 
 Normal awake-state power-button interactions remain available outside the
-light-sleep wake path. Today that means a short press of the
+light-sleep wake path. On Chroninkle's unit that means a short press of the
 `PWR` key toggles the lock screen, while a ~1s `PWR` hold opens the shutdown
-confirmation. Both arrive as AXP2101 interrupts rather than GPIO button events
+confirmation. (On this board neither happens: the AXP2101 never sees `PWR` while
+the board is on, so `PWR` acts as `BOOT` on `GPIO0`.) Both arrive as AXP2101 interrupts rather than GPIO button events
 chord and then requires explicit confirmation through the global shutdown
 modal.
 

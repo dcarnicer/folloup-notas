@@ -158,7 +158,9 @@ Shutdown model (hybrid):
 
 - power on from the PMIC hardware key path
 - firmware-confirmed shutdown before PMIC power-off for the normal in-app flow
-- PMIC-enforced `6s` power-key long-press shutdown as a forced fallback
+- no forced fallback on this board: the PMIC is configured for a `6s` power-key
+  long-press shutdown, but while the board is on it never sees the PWR key (PWR only
+  pulls `GPIO0`, like BOOT; checked on 2026-12-11, on battery and on USB)
 
 The PMIC interrupt line (`GPIO38`) also exposes USB cable insert/remove state,
 used for OTG/storage-mode cable detection and automatic exit back to app-owned
