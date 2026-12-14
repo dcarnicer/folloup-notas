@@ -6,8 +6,8 @@
       "remote": "alxvlabs",
       "url": "https://github.com/alxv2016/alxvlabs-folloup",
       "branch": "main",
-      "baseline": "a3fcf76",
-      "reviewed": "2026-12-09: nothing ported. A rewrite from scratch by the original author for Seeed's reTerminal Sticky (ESP-IDF 6.1, LVGL 9), same 3.97 in 800x480 panel size; Home still runs on a mocked model. Port ideas and fixes by hand, never cherry-pick.",
+      "baseline": "83b271b",
+      "reviewed": "2026-12-09: nothing ported. A rewrite from scratch by the original author for Seeed's reTerminal Sticky (ESP-IDF 6.1, LVGL 9), same 3.97 in 800x480 panel size; Home still runs on a mocked model. Port ideas and fixes by hand, never cherry-pick. 2026-12-14: 16 more (a3fcf76..83b271b), nothing ported. Pages rebuilt over the mocked model (Follow-ups, Notes/To-dos, Summary, Vibe check, Details, Settings, Wi-Fi, Time, Welcome, hold-to-record), all already in this fork from the earlier firmware; agent-kit changes. Display: P6 Clean-up (be9eb19) cleans up after their own scan engine with one OTP partial at 2 s rest, which this fork does not have (its partials are already OTP); the SSD2677 RAM waveform work (966366a, faf5412, 83b271b) is for the Sticky V2.0, not this board's SSD1677.",
       "role": "Original author, current project"
     },
     {
